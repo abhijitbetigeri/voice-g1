@@ -1,0 +1,6 @@
+.env
+agent.json
+web/assets/
+__pycache__/
+*.pyc
+.venv/
