@@ -63,6 +63,24 @@ def main(seed: int = 0):
 
     gap = math.hypot(s["alpha"]["x"] - s["bravo"]["x"], s["alpha"]["y"] - s["bravo"]["y"])
     check(s["alpha"]["upright"] and s["bravo"]["upright"] and 0.5 < gap < 1.8, f"d) walking together 6 s later, gap {gap:.2f} m", w)
+    # e) pick up the cargo beam together, carry it, set it down
+    print(w.carry())
+    check(all(v["mode"] == "carrying" for v in w.status().values()), "e) both robots are in the carry", w)
+    r = w.command("alpha", "walk")
+    check(r["ok"] is False, "e) a carrying robot refuses other commands: " + r["message"], w)
+    lifted = 0.0
+    for _ in range(90):
+        run(w, 1.0)
+        lifted = max(lifted, w.cargo()["z"])
+        if w.carry_task is None:
+            break
+    run(w, 2.0)
+    c = w.cargo()
+    ok = c["state"] == "on the far rack" and all(v["upright"] and v["mode"] == "idle" for v in w.status().values())
+    check(ok and lifted > 0.895, f"e) beam lifted to {lifted:.2f} m (it rests at 0.86) and delivered: {c}", w)
+    r = w.carry()
+    check(r["ok"] is False, "e) a second carry is refused: " + r["message"], w)
+
     # refused cases the voice agent must be able to explain
     print(w.command("alpha", "fall"))
     run(w, 3.0)
@@ -70,6 +88,8 @@ def main(seed: int = 0):
     check(r["ok"] is False and "can't come" in r["message"], "a downed robot cannot be summoned: " + r["message"], w)
     r = w.command("alpha", "call", target="bravo", then_walk_together=False)
     check(r["ok"] is True, "a downed robot can still call for help: " + r["message"], w)
+    r = w.carry()
+    check(r["ok"] is False and "on the ground" in r["message"], "a downed robot cannot join a carry: " + r["message"], w)
 
     # reset restores the start without rebuilding the model
     t1 = time.perf_counter()

@@ -8,7 +8,7 @@ HTTP (GET only):
   /api/radio?line=NAME   Bravo's radio voice for one fixed line, mp3 (text-to-speech, cached)
 WebSocket /ws:
   server -> client  binary: body poses, float32 (n_bodies x 7), 25 Hz
-                    text:   {"type": "status", "robots": {...}, "events": [...]} at 5 Hz
+                    text:   {"type": "status", "robots": {...}, "cargo": {...}, "events": [...]} at 5 Hz
   client -> server  {"id": 1, "action": "walk", "robot": "alpha", "args": {...}}
                     -> {"type": "result", "id": 1, "ok": true, "message": "..."}
 """
@@ -29,6 +29,7 @@ from websockets.asyncio.server import serve
 from websockets.datastructures import Headers
 from websockets.http11 import Response
 
+from sim import g1sim
 from sim.world import Runner, World
 
 ROOT = Path(__file__).resolve().parent
@@ -88,6 +89,11 @@ def json_resp(obj, status=200) -> Response:
 
 world = World()
 clients: set = set()
+# What the viewer needs to draw the cargo: the beam is one more body in the pose stream.
+PROPS = {
+    "beam": {"body": int(world.sim.beam_body), "hx": g1sim.BEAM_HX, "hy": g1sim.BEAM_HY, "hz": g1sim.BEAM_HZ},
+    "posts": [{"x": x, "y": y, "h": g1sim.POST_H, "top": g1sim.RACK_TOP} for x, y in g1sim.post_positions()],
+}
 
 
 async def http_handler(connection, request):
@@ -134,6 +140,8 @@ def run_command(msg: dict) -> dict:
         return world.command(robot, action)
     if action == "get_up":
         return world.command(robot, "get_up", then_walk=bool(args.get("then_walk")))
+    if action == "carry":
+        return world.carry()
     if action == "call":
         caller, target = robot, args.get("target") or ("bravo" if robot == "alpha" else "alpha")
         together = bool(args.get("walk_together", True))
@@ -151,7 +159,7 @@ def run_command(msg: dict) -> dict:
 async def ws_handler(ws):
     clients.add(ws)
     try:
-        await ws.send(json.dumps({"type": "hello", "names": ["alpha", "bravo"]}))
+        await ws.send(json.dumps({"type": "hello", "names": ["alpha", "bravo"], "props": PROPS}))
         async for raw in ws:
             try:
                 msg = json.loads(raw)
@@ -177,7 +185,7 @@ async def broadcast():
             new = [e for e in world.events if e["seq"] > last_seq]
             if new:
                 last_seq = new[-1]["seq"]
-            payloads.append(json.dumps({"type": "status", "robots": world.status(), "events": new, "t": round(world.t, 1)}))
+            payloads.append(json.dumps({"type": "status", "robots": world.status(), "cargo": world.cargo(), "events": new, "t": round(world.t, 3)}))
         for ws in list(clients):
             for p in payloads:
                 try:

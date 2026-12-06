@@ -35,6 +35,7 @@ CASES = [
     ("c get up and walk", [u("Alpha, fall down."), a("Alpha is down."), u("Get up and walk again.")], "get_up", {"robot": "alpha", "then_walk": True}),
     ("d call bravo and walk", [u("Call Bravo over and walk together.")], "call_robot", {"caller": "alpha", "target": "bravo", "walk_together": True}),
     ("bravo stop", [u("Bravo, stop.")], "stop", {"robot": "bravo"}),
+    ("e carry the beam", [u("Call Bravo over and walk together."), a("Alpha called Bravo. They are walking together."), u("Now pick up that big beam together and carry it to the other rack.")], "carry_beam", {}),
 ]
 
 

@@ -1,7 +1,7 @@
 """Python face of gate/gate.bend.
 
 At startup this runs `bend gate/gate.bend` once, which prints the whole transition
-table (6 modes x 6 actions) computed by the proven Bend function, and keeps it.
+table (7 modes x 7 actions) computed by the proven Bend function, and keeps it.
 Every spoken command is then a dictionary lookup.
 
 Fails closed: if bend is missing, the output is malformed, or a (mode, action) pair
@@ -18,12 +18,12 @@ import subprocess
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
-MODES = ("idle", "walking", "coming", "falling", "down", "getting_up")
-ACTIONS = ("walk", "stop", "fall", "get_up", "call", "come")
+MODES = ("idle", "walking", "coming", "falling", "down", "getting_up", "carrying")
+ACTIONS = ("walk", "stop", "fall", "get_up", "carry", "call", "come")
 HINTS = {
     "on_the_ground": "It's on the ground. Ask it to get up first.",
     "already_standing": "It's already on its feet.",
-    "busy": "It's mid-motion. Give it a second.",
+    "busy": "It's in the middle of something and can't be interrupted.",
     "gate_unavailable": "The command gate is not loaded.",
 }
 LINE = re.compile(r"^(\w+) (\w+) -> (allowed|refused) (\w+)$")

@@ -15,12 +15,14 @@ type Mode is Data:
   Falling{}    # pushed over, on the way down
   Down{}       # lying on the ground
   GettingUp{}  # the get-up sequence is running
+  Carrying{}   # in a two-robot carry: lining up, lifting, carrying or setting the load down
 
 type Action is Data:
   Walk{}
   Stop{}
   Fall{}
   GetUp{}
+  Carry{}  # join the two-robot carry of the cargo beam
   Call{}   # radio another robot; the caller itself does not move
   Come{}   # answer a call: walk over to the caller
 
@@ -44,6 +46,8 @@ def on_feet(+here: Mode, action: Action) -> Verdict:
       Allowed{Falling{}}
     case GetUp{}:
       Refused{AlreadyStanding{}}
+    case Carry{}:
+      Allowed{Carrying{}}
     case Call{}:
       Allowed{here}
     case Come{}:
@@ -59,12 +63,14 @@ def on_ground(action: Action) -> Verdict:
       Refused{OnTheGround{}}
     case GetUp{}:
       Allowed{GettingUp{}}
+    case Carry{}:
+      Refused{OnTheGround{}}
     case Call{}:
       Allowed{Down{}}
     case Come{}:
       Refused{OnTheGround{}}
 
-# Mid-fall or mid-get-up: only the radio works.
+# Mid-fall, mid-get-up or holding the load: only the radio works.
 def in_motion(+here: Mode, action: Action) -> Verdict:
   match action:
     case Call{}:
@@ -86,6 +92,8 @@ def decide(mode: Mode, action: Action) -> Verdict:
       on_ground(action)
     case GettingUp{}:
       in_motion(GettingUp{}, action)
+    case Carrying{}:
+      in_motion(Carrying{}, action)
 
 # ---- helpers the laws are stated with
 
@@ -125,6 +133,13 @@ def is_get_up(a: Action) -> Bool:
     case _:
       False{}
 
+def is_carry(a: Action) -> Bool:
+  match a:
+    case Carry{}:
+      True{}
+    case _:
+      False{}
+
 def is_call(a: Action) -> Bool:
   match a:
     case Call{}:
@@ -148,6 +163,8 @@ def show_mode(m: Mode) -> String:
       "down"
     case GettingUp{}:
       "getting_up"
+    case Carrying{}:
+      "carrying"
 
 def show_reason(r: Reason) -> String:
   match r:
@@ -174,6 +191,7 @@ def rows(+m: Mode) -> IO(Unit):
     IO.print(row(m, "stop", decide(m, Stop{})))
     IO.print(row(m, "fall", decide(m, Fall{})))
     IO.print(row(m, "get_up", decide(m, GetUp{})))
+    IO.print(row(m, "carry", decide(m, Carry{})))
     IO.print(row(m, "call", decide(m, Call{})))
     IO.print(row(m, "come", decide(m, Come{})))
 
@@ -186,3 +204,4 @@ def main() -> IO(Unit):
     rows(Falling{})
     rows(Down{})
     rows(GettingUp{})
+    rows(Carrying{})

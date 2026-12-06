@@ -44,14 +44,16 @@
   .line.err { background: #fdecea; border: 1px solid rgba(179,38,30,.3); color: var(--warn); }
 
   /* right side */
-  #side { right: 22px; top: 18px; width: 268px; padding: 12px; }
-  .robot { display: grid; grid-template-columns: 10px 1fr auto; align-items: center; gap: 9px; padding: 8px 0; border-top: 1px solid var(--line); }
+  #side { right: 22px; top: 18px; width: 292px; padding: 12px; }
+  .robot { display: grid; grid-template-columns: 56px 1fr auto; align-items: center; gap: 9px; padding: 8px 0; border-top: 1px solid var(--line); }
+  .facecam { width: 56px; height: 56px; border-radius: 50%; border: 2px solid var(--line); background: #dfe9f2; display: block; }
+  .robot i { justify-self: center; }
   .robot:first-of-type { border-top: 0; }
   .robot i { width: 10px; height: 10px; border-radius: 50%; }
   .robot b { font-size: 14px; }
   .robot small { display: block; color: var(--ink-3); font-family: var(--mono); font-size: 11px; }
   .badge { font-family: var(--mono); font-size: 11px; padding: 2px 8px; border-radius: 999px; background: #eef2f6; color: var(--ink-2); white-space: nowrap; }
-  .badge.walking, .badge.coming { background: #e1f5ec; color: var(--live); }
+  .badge.walking, .badge.coming, .badge.carrying { background: #e1f5ec; color: var(--live); }
   .badge.down, .badge.falling { background: #fdecea; color: var(--warn); }
   .badge.getting_up { background: #fff3dc; color: #8a5a00; }
   #side h2.try { margin-top: 14px; }
@@ -104,15 +106,17 @@
 
 <aside id="side" class="panel">
   <h2>Robots</h2>
-  <div class="robot"><i style="background:var(--alpha)"></i><div><b>Alpha</b><small id="alpha-pos">—</small></div><span class="badge" id="alpha-mode">idle</span></div>
-  <div class="robot"><i style="background:var(--bravo)"></i><div><b>Bravo</b><small id="bravo-pos">—</small></div><span class="badge" id="bravo-mode">idle</span></div>
+  <div class="robot"><canvas class="facecam" id="alpha-face" width="112" height="112" style="border-color:var(--alpha)"></canvas><div><b>Alpha</b><small id="alpha-pos">—</small></div><span class="badge" id="alpha-mode">idle</span></div>
+  <div class="robot"><canvas class="facecam" id="bravo-face" width="112" height="112" style="border-color:var(--bravo)"></canvas><div><b>Bravo</b><small id="bravo-pos">—</small></div><span class="badge" id="bravo-mode">idle</span></div>
+  <div class="robot"><i style="background:#e99b1a;border-radius:2px"></i><div><b>Cargo beam</b><small id="cargo-pos">—</small></div><span class="badge" id="cargo-state">—</span></div>
   <h2 class="try">Try saying</h2>
   <button class="chip" data-say="Alpha, walk on the ice."><em>a</em>“Walk on the ice.”</button>
   <button class="chip" data-say="Alpha, fall down."><em>b</em>“Fall down.”</button>
   <button class="chip" data-say="Alpha, get up and walk again."><em>c</em>“Get up and walk again.”</button>
   <button class="chip" data-say="Alpha, call Bravo and walk together."><em>d</em>“Call Bravo and walk.”</button>
+  <button class="chip" data-say="Pick up the beam together and carry it to the far rack."><em>e</em>“Carry the beam together.”</button>
   <button class="chip quiet" data-say="Reset the scene.">Reset the scene</button>
-  <p class="note">Walking is a learned policy and the fall is a real physics fall. Getting up is a scripted animation.</p>
+  <p class="note">Walking is a learned policy and the fall is a real physics fall. Getting up is a scripted animation. In the carry the legs bear the real load, shared evenly; the arm motion is scripted and the grip is a spring link at each palm. The faces are drawn by the viewer and react to each robot's measured motion.</p>
 </aside>
 
 <div id="bar" class="panel">
@@ -131,7 +135,7 @@ const NAMES = ["alpha", "bravo"];
 
 /* ------------------------------------------------------------ scene */
 const renderer = new THREE.WebGLRenderer({ canvas: $("scene"), antialias: true });
-renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
+renderer.setPixelRatio(Math.min(devicePixelRatio, 1.5));   // the demo laptop has little headroom
 renderer.shadowMap.enabled = true;
 renderer.shadowMap.type = THREE.PCFSoftShadowMap;
 
@@ -151,7 +155,7 @@ scene.add(new THREE.HemisphereLight("#ffffff", "#c9d8e6", 1.9));
 const sun = new THREE.DirectionalLight("#fff6e6", 1.7);
 sun.position.set(-6, 12, 5);
 sun.castShadow = true;
-sun.shadow.mapSize.set(2048, 2048);
+sun.shadow.mapSize.set(1024, 1024);
 Object.assign(sun.shadow.camera, { left: -10, right: 10, top: 10, bottom: -10, near: 1, far: 40 });
 sun.shadow.bias = -0.0004;
 scene.add(sun, sun.target);
@@ -189,6 +193,184 @@ let bodies = [];          // Object3D per sim body
 let bodiesPerRobot = 0;
 const rings = [], tags = [];
 
+
+/* ------------------------------------------------------------ faces
+   Eyes on a dark visor, one per robot. No expression here is scripted or timed to a command.
+   Each quantity is a spring-damper driven by what the robot is physically doing, measured
+   from the pose stream:
+     gaze      toward what it is dealing with (the beam it carries, the robot beside it, the
+               ground ahead in its direction of travel), through a damped spring
+     slosh     the irises lag the head like a mass on a spring: head acceleration pushes them,
+               so footsteps make them tremble and a shove throws them sideways
+     eyelids   widen with acceleration (startle), narrow while the hands are loaded or the
+               robot is on ice, close when it is down; reflex blink on a jolt
+     pupils    dilate with startle, tighten under load
+   The face is drawn by the viewer. It is not part of the physics simulation. */
+const faces = [];
+let lastStatus = null;
+const DEG = Math.PI / 180;
+
+/* An oval patch on the ellipsoid that hugs the head: a rounded visor, not a box.
+   (a, b) are yaw and pitch on the head; uv maps the eye texture's angular window onto it. */
+function visorPatch(c, rx, ry, rz, A, B, bc, win, rings = 10, segs = 44) {
+  const pos = [], uv = [], idx = [];
+  const put = (a, b) => {
+    pos.push(c.x + rx * Math.cos(b) * Math.cos(a), c.y + ry * Math.cos(b) * Math.sin(a), c.z + rz * Math.sin(b));
+    uv.push((a + win.A) / (2 * win.A), (b - win.B0) / (win.B1 - win.B0));
+  };
+  put(0, bc);
+  for (let i = 1; i <= rings; i++) for (let k = 0; k < segs; k++) {
+    const th = (2 * Math.PI * k) / segs, cs = Math.cos(th), sn = Math.sin(th), rho = i / rings;
+    // a squircle: flatter sides and rounder corners than an ellipse
+    put(A * rho * Math.sign(cs) * Math.pow(Math.abs(cs), 0.72), bc + B * rho * Math.sign(sn) * Math.pow(Math.abs(sn), 0.72));
+  }
+  for (let k = 0; k < segs; k++) idx.push(0, 1 + k, 1 + ((k + 1) % segs));
+  for (let i = 1; i < rings; i++) for (let k = 0; k < segs; k++) {
+    const p = 1 + (i - 1) * segs + k, q = 1 + (i - 1) * segs + ((k + 1) % segs), u = p + segs, v = q + segs;
+    idx.push(p, u, q, q, u, v);
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute("position", new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute("uv", new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx); g.computeVertexNormals();
+  return g;
+}
+
+class Spring {  // critically-damped-ish second-order follower
+  constructor(w, z, x = 0) { this.w = w; this.z = z; this.x = x; this.v = 0; }
+  step(target, dt, push = 0) {
+    const a = this.w * this.w * (target - this.x) - 2 * this.z * this.w * this.v + push;
+    this.v += a * dt; this.x += this.v * dt; return this.x;
+  }
+}
+
+class Face {
+  constructor(r, info, parts, accent) {
+    this.r = r; this.part = parts[info.body]; this.accent = accent;
+    const mn = info.min, mx = info.max;
+    this.c = new THREE.Vector3((mn[0] + mx[0]) / 2, (mn[1] + mx[1]) / 2, mn[2] + (mx[2] - mn[2]) * 0.55);
+    const rx = (mx[0] - this.c.x) * 1.07, ry = ((mx[1] - mn[1]) / 2) * 1.02, rz = ((mx[2] - mn[2]) / 2) * 0.93;
+    const win = { A: 50 * DEG, B0: -27 * DEG, B1: 29 * DEG };   // the part of the head the eye texture covers
+    const visor = new THREE.Mesh(visorPatch(this.c, rx, ry, rz, 52 * DEG, 27 * DEG, 1 * DEG, win),
+      new THREE.MeshPhysicalMaterial({ color: "#0a0e13", roughness: 0.16, metalness: 0.0, clearcoat: 1, clearcoatRoughness: 0.08, side: THREE.DoubleSide }));
+    visor.castShadow = true; this.part.add(visor);
+    this.canvas = document.createElement("canvas"); this.canvas.width = 512; this.canvas.height = 256;
+    this.ctx = this.canvas.getContext("2d");
+    this.tex = new THREE.CanvasTexture(this.canvas); this.tex.colorSpace = THREE.SRGBColorSpace; this.tex.anisotropy = 4;
+    const eyes = new THREE.Mesh(visorPatch(this.c, rx * 1.012, ry * 1.012, rz * 1.012, 49 * DEG, 25 * DEG, 1 * DEG, win),
+      new THREE.MeshBasicMaterial({ map: this.tex, transparent: true, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+    eyes.renderOrder = 2; this.part.add(eyes);
+    this.gx = new Spring(16, 0.9); this.gy = new Spring(16, 0.9);
+    this.sx = new Spring(13, 0.35); this.sy = new Spring(13, 0.35);       // lightly damped: they tremble
+    this.open = new Spring(24, 0.8, 0.86); this.pupil = new Spring(10, 1.0, 0.42); this.brow = new Spring(12, 1.0);
+    this.pos = new THREE.Vector3(); this.prev = null; this.vel = new THREE.Vector3(); this.acc = new THREE.Vector3();
+    this.startle = 0; this.blink = 0; this.nextBlink = 2 + Math.random() * 3; this.jitter = [0, 0]; this.nextJitter = 0;
+  }
+  headPos(out) { return out.copy(this.c).applyQuaternion(this.part.quaternion).add(this.part.position); }  // sim frame
+
+  /* Called once per new pose frame: measure the head's velocity and acceleration. */
+  measure(dt) {
+    this.headPos(this.pos);
+    if (this.prev) {
+      const v = this.pos.clone().sub(this.prev).divideScalar(dt);
+      const a = v.clone().sub(this.vel).divideScalar(dt);
+      this.acc.lerp(a, 0.45); this.vel.copy(v);
+    }
+    this.prev = (this.prev || new THREE.Vector3()).copy(this.pos);
+  }
+
+  update(dt, mode, onIce, loaded, others) {
+    const inv = this.part.quaternion.clone().invert();
+    const aH = this.acc.clone().applyQuaternion(inv);            // head-frame acceleration, m/s^2
+    const aMag = Math.min(this.acc.length(), 40);
+    this.startle += (Math.min(Math.max((aMag - 5) / 12, 0), 1) - this.startle) * Math.min(1, dt * (aMag > 5 ? 30 : 2.2));
+
+    // what it is dealing with, as a point in the sim frame
+    let tgt = null;
+    const speed = Math.hypot(this.vel.x, this.vel.y);
+    if (loaded && others.beam) tgt = others.beam;
+    else if (others.head && others.head.distanceTo(this.pos) < 3.5 && (mode === "idle" || mode === "coming" || others.mode === "down")) tgt = others.head;
+    else if (speed > 0.12) tgt = new THREE.Vector3(this.pos.x + (this.vel.x / speed) * 2.6, this.pos.y + (this.vel.y / speed) * 2.6, 0.25);
+    else tgt = others.camera;
+    let yaw = 0, pitch = 0;
+    if (tgt && mode !== "down") {
+      const d = tgt.clone().sub(this.pos).applyQuaternion(inv);
+      yaw = Math.atan2(d.y, d.x); pitch = Math.atan2(d.z, Math.hypot(d.x, d.y));
+    }
+    if ((this.nextJitter -= dt) < 0) { this.jitter = [(Math.random() - 0.5) * 0.07, (Math.random() - 0.5) * 0.05]; this.nextJitter = 0.35 + Math.random() * 0.9; }
+    this.gx.step(Math.max(-1, Math.min(1, yaw / (38 * DEG))) + this.jitter[0], dt);
+    this.gy.step(Math.max(-1, Math.min(1, pitch / (26 * DEG))) + this.jitter[1], dt);
+    // inertia: acceleration to the robot's left throws the irises to its right, and so on
+    this.sx.step(0, dt, -11 * aH.y); this.sy.step(0, dt, -9 * aH.z);
+    this.sx.x = Math.max(-0.7, Math.min(0.7, this.sx.x)); this.sy.x = Math.max(-0.7, Math.min(0.7, this.sy.x));
+
+    // eyelids, pupils, brow
+    if ((this.nextBlink -= dt) < 0 || (aMag > 11 && this.blink <= 0 && this.startle < 0.4)) { this.blink = 0.16; this.nextBlink = 2.2 + Math.random() * 4; }
+    this.blink = Math.max(0, this.blink - dt);
+    const effort = loaded ? 1 : mode === "getting up" ? 0.8 : onIce && speed > 0.12 ? 0.3 : 0;
+    let open = 0.86 + 0.32 * this.startle - 0.24 * effort;
+    if (mode === "down") open = 0.05; else if (this.blink > 0) open = 0.04;
+    this.open.step(open, dt);
+    this.pupil.step(0.42 + 0.22 * this.startle - 0.09 * effort, dt);
+    this.brow.step(0.26 * effort - 0.22 * this.startle, dt);
+    if ((this.drawn = (this.drawn || 0) + 1) % 2 === 0) this.draw();   // redraw the eye texture every other frame
+  }
+
+  draw() {
+    const g = this.ctx, W = 512, H = 256, acc = this.accent;
+    g.clearRect(0, 0, W, H);
+    const open = Math.max(0, Math.min(1.25, this.open.x));
+    const ox = this.gx.x * 34 + this.sx.x * 26, oy = -this.gy.x * 24 - this.sy.x * 20;
+    const light = "#" + acc.clone().lerp(new THREE.Color("#ffffff"), 0.45).getHexString(), dark = "#" + acc.clone().lerp(new THREE.Color("#000000"), 0.45).getHexString();
+    for (const side of [-1, 1]) {
+      const cx = W / 2 + side * 102, cy = 124, rx = 86, ry = Math.max(3, 76 * open);
+      g.save(); g.translate(cx, cy); g.rotate(side * this.brow.x * 0.5);
+      if (open < 0.14) {                                  // closed: just the lash line
+        g.strokeStyle = light; g.globalAlpha = 0.75; g.lineWidth = 7; g.lineCap = "round";
+        g.beginPath(); g.moveTo(-rx * 0.86, 2); g.quadraticCurveTo(0, 16, rx * 0.86, 2); g.stroke(); g.restore(); continue;
+      }
+      g.beginPath(); g.ellipse(0, 0, rx, ry, 0, 0, Math.PI * 2); g.clip();
+      const sc = g.createRadialGradient(0, -8, 6, 0, 0, rx); sc.addColorStop(0, "#fbfdff"); sc.addColorStop(1, "#b9c8d8");
+      g.fillStyle = sc; g.fillRect(-rx, -ry, 2 * rx, 2 * ry);
+      const ir = 46, ix = ox, iy = oy;
+      const ig = g.createRadialGradient(ix, iy, 4, ix, iy, ir); ig.addColorStop(0, light); ig.addColorStop(0.72, "#" + acc.getHexString()); ig.addColorStop(1, dark);
+      g.fillStyle = ig; g.beginPath(); g.arc(ix, iy, ir, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = dark; g.lineWidth = 3; g.stroke();
+      g.fillStyle = "#04060a"; g.beginPath(); g.arc(ix, iy, ir * Math.max(0.2, Math.min(0.8, this.pupil.x)), 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(255,255,255,0.92)"; g.beginPath(); g.arc(ix - 15, iy - 16, 10, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "rgba(255,255,255,0.55)"; g.beginPath(); g.arc(ix + 14, iy + 15, 5, 0, Math.PI * 2); g.fill();
+      const lid = g.createLinearGradient(0, -ry, 0, -ry + ry * 0.9); lid.addColorStop(0, "rgba(6,10,16,0.55)"); lid.addColorStop(1, "rgba(6,10,16,0)");
+      g.fillStyle = lid; g.fillRect(-rx, -ry, 2 * rx, ry * 0.9);
+      g.restore();
+      g.save(); g.translate(cx, cy); g.rotate(side * this.brow.x * 0.5);
+      g.strokeStyle = "rgba(4,7,11,0.9)"; g.lineWidth = 6; g.beginPath(); g.ellipse(0, 0, rx, ry, 0, Math.PI * 1.04, Math.PI * 1.96); g.stroke();
+      g.restore();
+    }
+    this.tex.needsUpdate = true;
+  }
+}
+
+/* A close-up camera on each face, drawn into the robot's status card about 4 times a second. */
+const FC = 112;
+const faceTarget = new THREE.WebGLRenderTarget(FC, FC), facePixels = new Uint8Array(FC * FC * 4);
+faceTarget.texture.colorSpace = THREE.SRGBColorSpace;   // so the read-back pixels match what the main view shows
+const faceCam = new THREE.PerspectiveCamera(26, 1, 0.05, 30);
+let faceTurn = 0;
+function renderFaceCam() {
+  const f = faces[faceTurn++ % Math.max(faces.length, 1)]; if (!f) return;
+  const el = $(NAMES[f.r] + "-face"); if (!el) return;
+  const fwd = new THREE.Vector3(1, 0, 0).applyQuaternion(f.part.quaternion), up = new THREE.Vector3(0, 0, 1).applyQuaternion(f.part.quaternion);
+  const eye = f.pos.clone().addScaledVector(fwd, 0.62).addScaledVector(up, 0.02);
+  const sim2three = (v) => new THREE.Vector3(v.x, v.z, -v.y);
+  faceCam.position.copy(sim2three(eye)); faceCam.up.copy(sim2three(up)); faceCam.lookAt(sim2three(f.pos));
+  const fog = scene.fog; scene.fog = null;
+  renderer.setRenderTarget(faceTarget); renderer.render(scene, faceCam);
+  renderer.readRenderTargetPixels(faceTarget, 0, 0, FC, FC, facePixels); renderer.setRenderTarget(null); scene.fog = fog;
+  const g = el.getContext("2d"), img = g.createImageData(FC, FC);
+  for (let y = 0; y < FC; y++) img.data.set(facePixels.subarray((FC - 1 - y) * FC * 4, (FC - y) * FC * 4), y * FC * 4);  // GL rows are bottom-up
+  g.putImageData(img, 0, 0);
+}
+
 async function loadRobots() {
   const [meta, bin] = await Promise.all([
     fetch("assets/robot.json").then((r) => r.json()),
@@ -219,6 +401,7 @@ async function loadRobots() {
       parts[s.body].add(mesh);
     });
     bodies.push(...parts);
+    if (meta.head) faces.push(new Face(r, meta.head, parts, accent));
     const ring = new THREE.Mesh(new THREE.RingGeometry(0.42, 0.47, 48), new THREE.MeshBasicMaterial({ color: accent, transparent: true, opacity: 0.8 }));
     ring.position.z = 0.012; world.add(ring); rings.push(ring);
     const tag = document.createElement("div"); tag.className = "tag"; tag.style.background = COLORS[NAMES[r]]; tag.textContent = NAMES[r].toUpperCase();
@@ -227,10 +410,41 @@ async function loadRobots() {
   $("loading").remove();
 }
 
-let gotFrame = false;
+let beam = null, beamBody = -1;
+function addProps(props) {
+  if (beam || !props) return;
+  beamBody = props.beam.body;
+  beam = new THREE.Mesh(new THREE.BoxGeometry(props.beam.hx * 2, props.beam.hy * 2, props.beam.hz * 2),
+    new THREE.MeshStandardMaterial({ color: "#e99b1a", roughness: 0.55, metalness: 0.1 }));
+  beam.castShadow = true; beam.receiveShadow = true; beam.visible = false;
+  // dark end caps and a centre band so its rotation and travel are readable
+  for (const y of [-props.beam.hy + 0.06, 0, props.beam.hy - 0.06]) {
+    const band = new THREE.Mesh(new THREE.BoxGeometry(props.beam.hx * 2 + 0.006, 0.12, props.beam.hz * 2 + 0.006), new THREE.MeshStandardMaterial({ color: "#2b3138", roughness: 0.7 }));
+    band.position.y = y; beam.add(band);
+  }
+  world.add(beam);
+  const postMat = new THREE.MeshStandardMaterial({ color: "#4a5461", roughness: 0.8 });
+  for (const p of props.posts) {
+    const post = new THREE.Mesh(new THREE.BoxGeometry(p.h * 2, p.h * 2, p.top), postMat);
+    post.position.set(p.x, p.y, p.top / 2); post.castShadow = true; post.receiveShadow = true; world.add(post);
+    const foot = new THREE.Mesh(new THREE.BoxGeometry(0.34, 0.34, 0.03), postMat);
+    foot.position.set(p.x, p.y, 0.015); foot.receiveShadow = true; world.add(foot);
+  }
+}
+
+let gotFrame = false, lastPoseAt = 0;
 function applyFrame(buf) {
   gotFrame = true;
+  const nowMs = performance.now(), poseDt = Math.min(0.1, Math.max(0.02, (nowMs - lastPoseAt) / 1000));
+  lastPoseAt = nowMs;
+  requestAnimationFrame(() => faces.forEach((f) => f.measure(poseDt)));   // after the poses below are applied
   const q = new Float32Array(buf);
+  if (beam && q.length >= (beamBody + 1) * 7) {
+    const o = beamBody * 7;
+    beam.position.set(q[o], q[o + 1], q[o + 2]);
+    beam.quaternion.set(q[o + 3], q[o + 4], q[o + 5], q[o + 6]);
+    beam.visible = true;
+  }
   const n = Math.min(bodies.length, q.length / 7);
   for (let i = 0; i < n; i++) {
     const o = i * 7;
@@ -247,6 +461,7 @@ function resize() {
 }
 addEventListener("resize", resize); resize();
 
+let lastTick = performance.now(), frameNo = 0;
 function tick() {
   requestAnimationFrame(tick);
   if (bodies.length && gotFrame) {
@@ -267,8 +482,22 @@ function tick() {
       tags[r].style.display = tmp.z < 1 ? "" : "none";
     }
   }
+  const nowT = performance.now(), dtF = Math.min(0.05, (nowT - lastTick) / 1000); lastTick = nowT;
+  if (faces.length && gotFrame) {
+    const camSim = new THREE.Vector3(camera.position.x, -camera.position.z, camera.position.y);
+    const carried = lastStatus?.cargo?.state === "being carried";
+    faces.forEach((f, i) => {
+      const st = lastStatus?.robots?.[NAMES[f.r]] || {}, o = faces[1 - i];
+      const mode = (st.mode || "idle").replace("_", " ");
+      f.update(dtF, mode, !!st.on_ice, carried && mode === "carrying",
+        { beam: carried && beam ? beam.position : null, head: o ? o.pos : null, mode: o ? (lastStatus?.robots?.[NAMES[o.r]]?.mode || "") : "", camera: camSim });
+    });
+  }
   controls.update();
   renderer.render(scene, camera);
+  // one face camera every 8th frame: each robot's close-up refreshes about 4 times a second.
+  // Each refresh renders the scene again and reads it back from the GPU, which is not free.
+  if (faces.length && gotFrame && (frameNo++ & 7) === 0) renderFaceCam();
 }
 
 /* ------------------------------------------------------------ transcript */
@@ -290,6 +519,7 @@ function connect() {
     if (typeof e.data !== "string") return applyFrame(e.data);
     const m = JSON.parse(e.data);
     if (m.type === "result") { waiting.get(m.id)?.(m); waiting.delete(m.id); }
+    else if (m.type === "hello") addProps(m.props);
     else if (m.type === "status") { onStatus(m); if (m.events?.some((e) => e.text === "Scene reset.")) snapped = false; }
   };
   ws.onclose = () => { for (const f of waiting.values()) f({ ok: false, message: "Lost the link to the simulation." }); waiting.clear(); setTimeout(connect, 1000); };
@@ -299,17 +529,27 @@ function cmd(action, robot, args = {}) {
     if (!ws || ws.readyState !== 1) return resolve({ ok: false, message: "The simulation is not connected." });
     const id = nextId++; waiting.set(id, resolve);
     ws.send(JSON.stringify({ id, action, robot, args }));
-    setTimeout(() => { if (waiting.delete(id)) resolve({ ok: false, message: "The simulation did not answer." }); }, 8000);
+    setTimeout(() => { if (waiting.delete(id)) resolve({ ok: false, message: "The simulation is running slowly and has not answered yet. The command may still have gone through; check the robots before repeating it." }); }, 20000);
   });
 }
 
-const NOTABLE = /is down|back on its feet|reached|walking together|slipped|caught itself|end of the field|couldn't reach|is waiting/;
+const NOTABLE = /is down|back on its feet|reached|walking together|slipped|caught itself|end of the field|couldn't reach|is waiting|lining up|in their hands|Lifted|Setting the beam|on the far rack|carry is off|did not stay|called off/;
 function onStatus(m) {
+  lastStatus = m;
   for (const n of NAMES) {
     const r = m.robots[n]; if (!r) continue;
     const b = $(n + "-mode"); b.textContent = r.mode.replace("_", " "); b.className = "badge " + r.mode;
     $(n + "-pos").textContent = `${r.on_ice ? "on ice" : "on snow"} · x ${r.x.toFixed(1)}  y ${r.y.toFixed(1)}`;
     const i = NAMES.indexOf(n); if (tags[i]) tags[i].textContent = `${n.toUpperCase()} · ${r.mode.replace("_", " ")}`;
+  }
+  if (m.cargo) {
+    $("cargo-state").textContent = m.cargo.state.replace("on the ", "").replace("being ", "");
+    $("cargo-state").className = "badge " + (m.cargo.state === "being carried" ? "carrying" : m.cargo.state === "on the ground" ? "down" : "");
+    const ld = m.cargo.load || {};
+    $("cargo-pos").textContent = m.cargo.state === "being carried"
+      ? `${m.cargo.step || "carried"} · Alpha ${Math.round(ld.alpha || 0)} N · Bravo ${Math.round(ld.bravo || 0)} N`
+      : m.cargo.step ? `robots are ${m.cargo.step}`
+      : `x ${m.cargo.x.toFixed(1)}  y ${m.cargo.y.toFixed(1)}  z ${m.cargo.z.toFixed(2)}`;
   }
   for (const ev of m.events || []) {
     if (!NOTABLE.test(ev.text)) continue;
@@ -335,6 +575,7 @@ const tools = {
     if ((p.target || "bravo") === "bravo") radio(ok ? "copy" : "down");
     return out;
   },
+  carry_beam: () => run("carry"),
   status: () => run("status"),
   reset_scene: () => run("reset"),
 };
@@ -420,12 +661,13 @@ async function text(t) {
   let out;
   if (/reset|restart/.test(s)) out = await tools.reset_scene();
   else if (/call|radio|come here|come over/.test(s)) out = await tools.call_robot({ caller: /bravo,? call|bravo calls/.test(s) ? "bravo" : "alpha", target: /bravo,? call|bravo calls/.test(s) ? "alpha" : "bravo", walk_together: true });
+  else if (/carry|lift|pick up|beam|cargo|deliver/.test(s)) out = await tools.carry_beam();
   else if (/get up|stand up|get back/.test(s)) out = await tools.get_up({ robot, then_walk: /walk|go/.test(s) });
   else if (/fall|slip|drop/.test(s)) out = await tools.fall({ robot });
   else if (/stop|halt|freeze|wait/.test(s)) out = await tools.stop({ robot });
   else if (/walk|go|move|forward/.test(s)) out = await tools.walk({ robot, on_ice: /ice/.test(s) });
   else if (/status|where|what/.test(s)) out = await tools.status();
-  else return say("agent", "Mission Control (offline)", "Start voice for free-form requests. Offline I know: walk on ice, fall, get up and walk, call Bravo, stop, reset.");
+  else return say("agent", "Mission Control (offline)", "Start voice for free-form requests. Offline I know: walk on ice, fall, get up and walk, call Bravo, carry the beam, stop, reset.");
   say("agent", "Mission Control (offline)", JSON.parse(out).message);
 }
 $("say").addEventListener("keydown", (e) => { if (e.key === "Enter") { text(e.target.value); e.target.value = ""; } });
@@ -434,6 +676,7 @@ document.querySelectorAll(".chip").forEach((c) => (c.onclick = () => text(c.data
 await loadRobots();
 connect();
 tick();
+window.voiceG1 = { camera, controls, faces };   // for tests and for poking at it from the console
 </script>
 </body>
 </html>

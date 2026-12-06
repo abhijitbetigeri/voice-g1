@@ -52,6 +52,7 @@ def main():
     blob = bytearray()
     shapes = []
     total_v = 0
+    head = None
     for i in range(m.shape_count):
         if not (flags[i] & int(ShapeFlags.VISIBLE)) or not (0 <= body[i] < bpr):
             continue
@@ -66,7 +67,13 @@ def main():
         blob += v.astype(np.float32).tobytes()
         off_i = len(blob)
         blob += f.astype(np.uint32).tobytes()
+        is_head = "head_link" in m.shape_label[i]
+        if is_head:
+            # Where the face goes: the head's box in its body's frame (x forward, y left, z up).
+            raw = np.asarray(src.vertices, dtype=np.float64) * scale[i]
+            head = {"body": int(body[i]), "min": [float(x) for x in raw.min(0)], "max": [float(x) for x in raw.max(0)]}
         shapes.append({
+            "part": "head" if is_head else "",
             "body": int(body[i]),
             "xform": [float(x) for x in xf[i]],
             "color": [float(c) for c in colors[i]],
@@ -78,6 +85,7 @@ def main():
         "bodies_per_robot": bpr,
         "n_robots": w.sim.n,
         "shapes": shapes,
+        "head": head,
         "ice": {"x": float(w.sim.patches[0].x), "y": float(w.sim.patches[0].y), "hx": float(w.sim.patches[0].hx), "hy": float(w.sim.patches[0].hy)},
     }
     (OUT / "robot.json").write_text(json.dumps(meta))

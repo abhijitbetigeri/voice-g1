@@ -1,7 +1,7 @@
 """Two G1 humanoids on a snowfield with an ice sheet, driven by spoken intents.
 
-Physics is the Newton-shipped G1 29-DoF walking policy under MuJoCo's C engine
-(vendored from himalaya-hack/newton_track, see sim/vendor). This file adds the
+Physics is the Newton-shipped G1 walking policy under MuJoCo's C engine (scene in
+sim/g1sim.py, built on the modules vendored in sim/vendor). This file adds the
 behaviours a voice agent asks for:
 
   walk      policy walks forward, holding a heading (onto the ice if asked)
@@ -12,6 +12,8 @@ behaviours a voice agent asks for:
             animation, not learned control. Say so if anyone asks.
   come_to   policy walks to a spot beside another robot (closed-loop go-to)
   together  two robots walk side by side, the follower holding formation
+  carry     both robots pick the cargo beam off its rack, carry it and set it on the far
+            rack (sim/carry.py). Legs are the policy; the arm motion and the grip are scripted.
 
 Which command is allowed in which mode comes from the transition table that the
 Bend program in gate/ computes (see gate/LAWS.bend). Python only executes.
@@ -20,31 +22,37 @@ Bend program in gate/ computes (see gate/LAWS.bend). Python only executes.
 from __future__ import annotations
 
 import math
+import os
 import threading
 import time
-from pathlib import Path
 
 import numpy as np
 
-import sys
+from .carry import CarryTask, cargo_state, steps_problem
+from .g1sim import PICK_X, G1Sim, quat_rotate  # noqa: F401  (also puts sim/vendor on the path)
+from .gate import Gate
 
-sys.path.insert(0, str(Path(__file__).parent / "vendor"))
-
-from fleet_sim import FleetSim, IcePatch, quat_rotate  # noqa: E402
-from g1_newton import DECIMATION, SIM_HZ  # noqa: E402
-
-from .gate import Gate  # noqa: E402
+from fleet_sim import IcePatch  # noqa: E402  (vendored)
 
 NAMES = ["alpha", "bravo"]
 ICE = IcePatch(x=6.0, y=0.0, hx=6.0, hy=3.0)  # x 0..12, y -3..3
 ICE_MU = 0.2  # cold dry ice. The policy walks here; at 0.1 it falls on every seed (NEWTON_TRACK.md)
 SNOW_MU = 0.4
 STARTS = [(-1.0, 0.0, 0.0), (-2.5, 4.5, 0.0)]  # alpha at the ice edge, bravo off to the side on snow
+if os.environ.get("VOICE_G1_STARTS"):  # development aid: "x,y,yaw;x,y,yaw", e.g. to start beside the rack
+    STARTS = [tuple(float(v) for v in part.split(",")) for part in os.environ["VOICE_G1_STARTS"].split(";")]
 
 WALK_SPEED = 0.5
 GETUP_S = 2.4
 PUSH_N = 420.0
 PUSH_S = 0.25
+WALK_END_X = PICK_X - 1.2  # free walking stops short of the cargo rack
+STEP_WORDS = {
+    "approach": "walking to the beam", "ready": "getting their hands ready", "reach": "stepping in under the beam",
+    "seat": "bringing their hands up to the beam", "grip": "taking hold of the beam", "lift": "lifting the beam",
+    "carry": "carrying the beam to the far rack", "lower": "setting the beam down", "let_go": "letting go of the beam",
+    "retreat": "stepping back",
+}  # fmt: skip
 
 
 def wrap(a: float) -> float:
@@ -71,87 +79,6 @@ class Refusal(Exception):
     """A command the gate allowed for this robot but that cannot be carried out (bad target, callee unable)."""
 
 
-class VoiceSim(FleetSim):
-    """FleetSim with an external-force hook and a kinematic override for the get-up."""
-
-    def __init__(self, *a, **kw):
-        super().__init__(*a, **kw)
-        self.pelvis = [
-            r * self.bodies_per_robot + next(i for i, lbl in enumerate(self.model.body_label[: self.bodies_per_robot]) if lbl.endswith("/pelvis"))
-            for r in range(self.n)
-        ]
-        self.forces: dict[int, np.ndarray] = {}  # robot -> world force at the pelvis, N
-        self._q0 = self._q.copy()
-
-    def restore(self):
-        """Back to the start pose without rebuilding the model (a rebuild takes seconds)."""
-        self._q = self._q0.copy()
-        self._qd = np.zeros_like(self._qd)
-        self.state_0.joint_q.assign(self._q)
-        self.state_0.joint_qd.assign(self._qd)
-        self.prev_act[:] = 0
-        self.down[:] = False
-        self.slip[:] = 0
-        self.forces.clear()
-
-    def set_pose(self, r: int, q: np.ndarray):
-        """Teleport robot r to coordinates q (7 + nj) with zero velocity. Get-up only."""
-        o, v = r * self.nq, r * self.nv
-        self._q[o : o + self.nq] = q
-        self._qd[v : v + self.nv] = 0.0
-        self.state_0.joint_q.assign(self._q)
-        self.state_0.joint_qd.assign(self._qd)
-
-    def step(self, commands: np.ndarray):
-        nj, nq, nv = self.nj, self.nq, self.nv
-        targets = np.zeros(self.n * nq, dtype=np.float32)
-        obs = np.zeros(12 + 3 * nj, dtype=np.float32)
-        for r in range(self.n):
-            qo, vo = r * nq, r * nv
-            jq = self._q[qo + 7 : qo + nq]
-            if self.down[r]:
-                targets[qo + 7 : qo + nq] = jq
-                continue
-            quat = self._q[qo + 3 : qo + 7]
-            obs[0:3] = quat_rotate_inv(quat, self._qd[vo : vo + 3])
-            obs[3:6] = quat_rotate_inv(quat, self._qd[vo + 3 : vo + 6])
-            obs[6:9] = quat_rotate_inv(quat, np.array([0.0, 0.0, -1.0]))
-            obs[9:12] = commands[r]
-            obs[12 : 12 + nj] = jq - self.default_q
-            obs[12 + nj : 12 + 2 * nj] = self._qd[vo + 6 : vo + nv]
-            obs[12 + 2 * nj :] = self.prev_act[r]
-            self._obs.assign(obs[None, :])
-            act = self.policy({self._in: self._obs})[self._out].numpy()[0]
-            self.prev_act[r] = act
-            targets[qo + 7 : qo + nq] = self.default_q + self.action_scale * act
-        self.control.joint_target_q.assign(targets)
-
-        bf = None
-        if self.forces:
-            bf = np.zeros((self.model.body_count, 6), dtype=np.float32)
-            for r, f in self.forces.items():
-                bf[self.pelvis[r], :3] = f
-        dt = 1.0 / SIM_HZ
-        for _ in range(DECIMATION):
-            self.state_0.clear_forces()
-            if bf is not None:
-                self.state_0.body_f.assign(bf)
-            self.solver.step(self.state_0, self.state_1, self.control, None, dt)
-            self.state_0, self.state_1 = self.state_1, self.state_0
-        self._q = self.state_0.joint_q.numpy()
-        self._qd = self.state_0.joint_qd.numpy()
-        self.t += 1
-        self._update_slip()
-        for r in range(self.n):
-            if not self.down[r] and not self.upright(r):
-                self.down[r] = True
-
-
-def quat_rotate_inv(q, v):
-    u, w = -q[:3], q[3]
-    return v + 2.0 * np.cross(u, np.cross(u, v) + w * v)
-
-
 class World:
     """Owns the sim and one behaviour per robot. Thread-safe: `command` from any thread,
     `tick` from the sim thread."""
@@ -162,11 +89,12 @@ class World:
         self.seed = seed
         self.events: list[dict] = []  # spoken-worthy happenings for the UI and the agent
         self.seq = 0
+        self.names = NAMES
         self._build()
 
     def _build(self):
         if getattr(self, "sim", None) is None:
-            self.sim = VoiceSim(STARTS, [ICE], snow_mu=SNOW_MU, ice_mu=ICE_MU, seed=self.seed)
+            self.sim = G1Sim(STARTS, [ICE], snow_mu=SNOW_MU, ice_mu=ICE_MU, seed=self.seed)
         else:
             self.sim.restore()
         n = self.sim.n
@@ -181,6 +109,8 @@ class World:
         self.partner: list[int | None] = [None] * n
         self.anchor: list[tuple | None] = [None] * n  # where an idle robot stopped
         self.correcting = [False] * n
+        self.carry_task: CarryTask | None = None
+        self._frame = None
         self.t = 0.0
 
     # ------------------------------------------------------------- queries
@@ -206,12 +136,26 @@ class World:
                 }
             return out
 
+    def cargo(self) -> dict:
+        with self.lock:
+            p, _ = self.sim.beam_pose()
+            loads = self.sim.loads()
+            return {
+                "state": cargo_state(self.sim), "x": round(float(p[0]), 2), "y": round(float(p[1]), 2), "z": round(float(p[2]), 2),
+                # upward force each robot's hands put on the beam right now, N
+                "load": {NAMES[r]: round(sum(loads[r]), 1) for r in range(self.sim.n)},
+                "tilt_deg": round(math.degrees(self.sim.beam_tilt()), 1),
+                # which step of the carry the robots are on, in words, or "" if none is running
+                "step": STEP_WORDS.get(self.carry_task.phase, "") if self.carry_task is not None else "",
+            }  # fmt: skip
+
     def describe(self) -> str:
         s = self.status()
         parts = []
         for name, v in s.items():
             where = "on the ice" if v["on_ice"] else "on snow"
             parts.append(f"{name.title()} is {v['mode'].replace('_', ' ')} {where} at x={v['x']}, y={v['y']}")
+        parts.append(f"The cargo beam is {self.cargo()['state']}")
         return ". ".join(parts) + "."
 
     def _event(self, robot: str, text: str):
@@ -307,6 +251,31 @@ class World:
         tail = " Then they'll walk together." if then_walk_together else ""
         return f"{NAMES[r].title()} called {NAMES[k].title()}. {NAMES[k].title()} is on its way.{tail}"
 
+    def carry(self) -> dict:
+        """Both robots pick up the cargo beam, carry it to the far rack and set it down."""
+        with self.lock:
+            if steps_problem():  # the carry's step table (carry/steps.bend) did not load: refuse, as the gate does
+                return {"ok": False, "message": steps_problem()}
+            if self.carry_task is not None:
+                return {"ok": False, "message": f"Alpha and Bravo are already on it: they are {STEP_WORDS.get(self.carry_task.phase, 'carrying the beam')}. It can't be restarted until they have set it down."}
+            verdicts = [self.gate.decide(self.mode[r], "carry") for r in range(self.sim.n)]
+            for r, v in enumerate(verdicts):
+                if not v.allowed:
+                    return {"ok": False, "message": f"{NAMES[r].title()} can't join a carry while {self.mode[r].replace('_', ' ')}. {v.hint}".strip()}
+            where = cargo_state(self.sim)
+            if where != "on the pickup rack":
+                tail = "It has already been delivered." if where == "on the far rack" else ""
+                return {"ok": False, "message": f"The cargo beam is {where}. {tail} Reset the scene to carry it again.".replace("  ", " ")}
+            ahead = [NAMES[r].title() for r in range(self.sim.n) if self.sim.pose(r)[0] > PICK_X - 0.6]
+            if ahead:
+                return {"ok": False, "message": f"{' and '.join(ahead)} is past the pickup rack and can't line up from there. Reset the scene first."}
+            for r, v in enumerate(verdicts):
+                self._clear(r)
+                self.mode[r] = v.next_mode
+                self.timer[r] = 0.0
+            self.carry_task = CarryTask(self)
+            return {"ok": True, "message": "Alpha and Bravo are going to the cargo beam. They will lift it together, carry it to the far rack and set it down."}
+
     def reset(self):
         with self.lock:
             self._build()
@@ -319,6 +288,10 @@ class World:
         with self.lock:
             dt = 1.0 / 50
             sim = self.sim
+            if self.carry_task is not None:
+                self.carry_task.tick(dt)
+                if self.carry_task.done:
+                    self.carry_task = None
             for r in range(sim.n):
                 self.timer[r] += dt
                 m = self.mode[r]
@@ -343,7 +316,11 @@ class World:
                     self.cmd[r] = (self.speed[r], 0.0, float(np.clip(1.5 * err, -0.8, 0.8)))
                     if self.partner[r] is not None:
                         self._formation(r, self.partner[r])
-                    if self.timer[r] > 40.0 or abs(y) > 8 or x > 14 or x < -8:
+                    if x > WALK_END_X and abs(wrap(self.heading[r])) < 1.2:
+                        self._clear(r)
+                        self.mode[r] = "idle"
+                        self._event(NAMES[r], f"{NAMES[r].title()} reached the cargo rack and stopped.")
+                    elif self.timer[r] > 40.0 or abs(y) > 8 or x > 16 or x < -8:
                         self._clear(r)
                         self.mode[r] = "idle"
                         self._event(NAMES[r], f"{NAMES[r].title()} reached the end of the field and stopped.")
@@ -378,6 +355,9 @@ class World:
                     self._event(NAMES[r], f"{NAMES[r].title()} slipped and fell.")
             sim.step(self.cmd)
             self.t += dt
+            # A copy for the viewer, swapped in whole. The stream reads this without taking the
+            # lock, so a simulation that has fallen behind does not also freeze the picture.
+            self._frame = sim.state_0.body_q.numpy().astype(np.float32)
 
     def _getup_step(self, r: int):
         sim = self.sim
@@ -485,6 +465,9 @@ class World:
 
     def frame(self) -> np.ndarray:
         """Body poses for the viewer: (n_bodies, 7) float32 of x y z qx qy qz qw."""
+        frame = getattr(self, "_frame", None)
+        if frame is not None:
+            return frame
         with self.lock:
             return self.sim.state_0.body_q.numpy().astype(np.float32).copy()
 
@@ -511,4 +494,8 @@ class Runner(threading.Thread):
             if delay > 0:
                 time.sleep(delay)
             else:
+                # Behind real time (a starved machine). Still let go of the lock for a moment:
+                # without this the loop takes it straight back, and a command such as "reset"
+                # waits many seconds for a turn (the page then reports no answer).
+                time.sleep(0.002)
                 nxt = time.perf_counter()
