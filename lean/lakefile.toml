@@ -1,0 +1,13 @@
+# Lake project for the machine-checked arithmetic behind the two-robot carry (see README.md).
+# Mathlib is pinned to a tagged release; lean-toolchain must name the same Lean version.
+name = "carry_proofs"
+version = "0.1.0"
+defaultTargets = ["CarryProofs"]
+
+[[require]]
+name = "mathlib"
+scope = "leanprover-community"
+rev = "v4.36.0"
+
+[[lean_lib]]
+name = "CarryProofs"
