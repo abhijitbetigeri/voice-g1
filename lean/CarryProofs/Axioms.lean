@@ -7,6 +7,8 @@ import CarryProofs.LoadSharing
 import CarryProofs.Integrator
 import CarryProofs.LiftGate
 import CarryProofs.Roll
+import CarryProofs.Envelope
+import CarryProofs.ExecCorrect
 
 -- Target 1: load sharing
 #print axioms Carry.hands_sum_to_weight
@@ -35,6 +37,7 @@ import CarryProofs.Roll
 #print axioms Carry.integrate_bounded
 #print axioms Carry.integral_bounded
 #print axioms Carry.integral_leak
+#print axioms Carry.codeIntegrate_bounded
 #print axioms Carry.codeIntegral_bounded
 #print axioms Carry.forward_integral_term
 #print axioms Carry.lateral_integral_term
@@ -46,7 +49,7 @@ import CarryProofs.Roll
 #print axioms Carry.cmdYaw_abs_le
 #print axioms Carry.forward_integral_alone_saturates
 
--- Target 3: the lift gate
+-- Target 3: the lift check without its roll test
 #print axioms Carry.slope_lt_of_tilt
 #print axioms Carry.centre_line_clearance
 #print axioms Carry.lift_gate_clearance
@@ -60,4 +63,46 @@ import CarryProofs.Roll
 #print axioms Carry.goodTime_run
 #print axioms Carry.gate_held_30_ticks
 #print axioms Carry.lift_gate_sound
-#print axioms Carry.gate_passes_with_corner_below_rack
+#print axioms Carry.old_gate_passed_with_corner_below_rack
+
+-- Target 3, continued: the lift check with its roll test
+#print axioms Carry.LEVEL_near_degrees
+#print axioms Carry.ROLL_near_degrees
+#print axioms Carry.abs_le_abs_atan2
+#print axioms Carry.roll_term_lt
+#print axioms Carry.check_margin
+#print axioms Carry.lift_check_lowest_corner
+#print axioms Carry.lift_check_bar_clear
+#print axioms Carry.lift_check_corners_clear
+#print axioms Carry.check_excludes_corner_below_rack
+#print axioms Carry.old_pose_fails_the_check
+#print axioms Carry.lift_check_sound
+
+-- Target 4: the envelope (assume-guarantee form)
+#print axioms Carry.force_sum_guarantee
+#print axioms Carry.split_guarantee
+#print axioms Carry.split_guarantee_static
+#print axioms Carry.split_guarantee_weight
+#print axioms Carry.trim_split_guarantee
+#print axioms Carry.clearance_guarantee
+#print axioms Carry.clearance_guarantee_angles
+#print axioms Carry.trim_split_guarantee_project
+#print axioms Carry.clearance_guarantee_project
+
+-- Target 5: the runnable twins are the real-number definitions on rational inputs
+#print axioms CarryExec.clip_cast
+#print axioms CarryExec.integrate_cast
+#print axioms CarryExec.integrateForward_cast
+#print axioms CarryExec.integrateLateral_cast
+#print axioms CarryExec.integrateYaw_cast
+#print axioms CarryExec.cmdForward_cast
+#print axioms CarryExec.cmdLateral_cast
+#print axioms CarryExec.cmdYaw_cast
+#print axioms CarryExec.share_cast
+#print axioms CarryExec.shiftStep_cast
+#print axioms CarryExec.goodStep_cast
+#print axioms CarryExec.clearOk_iff
+#print axioms CarryExec.levelOk_iff
+#print axioms CarryExec.shareOk_iff
+#print axioms CarryExec.evenOk_iff
+#print axioms CarryExec.steadyOk_iff

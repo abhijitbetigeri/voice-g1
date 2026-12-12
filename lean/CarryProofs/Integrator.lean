@@ -1,24 +1,25 @@
 /-
-Target 2: the integral term of the position hold `CarryTask._drive` (sim/carry.py).
-
-The code, per axis and per tick:
+Target 2: the integral term of the position hold `CarryTask._drive` (sim/carry.py), whose
+arithmetic is in sim/carry_math.py:
 
     def integrate(i, e, band, dead, limit):
         if abs(e) > band:
-            return i * 0.97
-        return float(np.clip(i + e * 0.02, -limit, limit)) if abs(e) > dead else i * 0.995
+            return i * LEAK_OUT                                        # 0.97
+        return clip(i + e * INTEGRATE_STEP, -limit, limit) if abs(e) > dead else i * LEAK_DEAD
+                                                                        # 0.02, 0.995
+    ix = integrate(ix, bx,   band,   X_DEAD, IX_LIMIT)   # forward; band is X_BAND, or 0.2 in "lower"
+    iy = integrate(iy, by,   Y_BAND, Y_DEAD, IY_LIMIT)   # sideways
+    iw = integrate(iw, yerr, W_BAND, W_DEAD, IW_LIMIT)   # heading
 
-    ix = integrate(ix, bx,   band, 0.015, 0.3)      # forward; band is 0.08, or 0.2 in "lower"
-    iy = integrate(iy, by,   0.06, 0.012, 0.08)     # sideways
-    iw = integrate(iw, yerr, 0.35, 0.02,  0.2)      # heading
-
-    cmd = (clip(v_ff + 1.5 * bx + 1.2 * ix, -0.3, vmax),
-           clip(1.5 * by + 1.0 * iy, -side, side),
-           clip(1.5 * yerr + 1.5 * iw, -turn, turn))
+    cmd = (clip(v_ff + KP_X * bx + KI_X * ix, -V_BACK, vmax),
+           clip(y_ff + KP_Y * by + KI_Y * iy, -side, side),
+           clip(KP_W * yerr + KI_W * iw, -turn, turn))
 
 The integrals start at 0 and are set back to 0 when the robots move off with the bar.
 Here they are sequences of real numbers; the errors, the bands and the resets are arbitrary.
+The upper-case names are the generated constants (Constants.lean).
 -/
+import CarryProofs.Derived
 import CarryProofs.Basic
 
 set_option autoImplicit false
@@ -104,74 +105,102 @@ theorem integral_leak (kOut kDead step limit : ℝ)
 
 /-! ### The code's numbers -/
 
-/-- The integral with the code's literals: leaks 0.97 and 0.995, step 0.02 s. -/
+/-- `carry_math.integrate(i, e, band, dead, limit)`: `integrate` with the code's two leak
+factors and its step. This is the definition the runnable twin `CarryExec.integrate` is proven
+equal to. -/
+def codeIntegrate (i e band dead limit : ℝ) : ℝ :=
+  integrate LEAK_OUT LEAK_DEAD INTEGRATE_STEP i e band dead limit
+
+/-- The integral with the code's numbers: leaks 0.97 and 0.995, step 0.02 s. -/
 def codeIntegral (limit : ℝ) (inp : ℕ → Input) (n : ℕ) : ℝ :=
-  integral 0.97 0.995 0.02 limit inp n
+  integral LEAK_OUT LEAK_DEAD INTEGRATE_STEP limit inp n
+
+/-- One tick of the code's update keeps an integral inside its limit. -/
+theorem codeIntegrate_bounded (i e band dead limit : ℝ) (hL : 0 ≤ limit) (hi : |i| ≤ limit) :
+    |codeIntegrate i e band dead limit| ≤ limit := by
+  unfold codeIntegrate
+  exact integrate_bounded LEAK_OUT LEAK_DEAD INTEGRATE_STEP i e band dead limit
+    (by norm_num [LEAK_OUT]) (by norm_num [LEAK_OUT]) (by norm_num [LEAK_DEAD])
+    (by norm_num [LEAK_DEAD]) hL hi
 
 /-- With the code's leak factors, every integral stays within its limit for all time and
 for any error sequence. -/
 theorem codeIntegral_bounded (limit : ℝ) (hL : 0 ≤ limit) (inp : ℕ → Input) (n : ℕ) :
     |codeIntegral limit inp n| ≤ limit := by
   unfold codeIntegral
-  exact integral_bounded 0.97 0.995 0.02 limit (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) hL inp n
+  exact integral_bounded LEAK_OUT LEAK_DEAD INTEGRATE_STEP limit (by norm_num [LEAK_OUT])
+    (by norm_num [LEAK_OUT]) (by norm_num [LEAK_DEAD]) (by norm_num [LEAK_DEAD]) hL inp n
 
-/-- Forward axis: `|ix| ≤ 0.3` always, so its term `1.2 * ix` in the forward command is at
-most 0.36 m/s. -/
+/-- Forward axis: `|ix| ≤ 0.3` always, so its term `KI_X * ix` (gain 1.2) in the forward
+command is at most 0.36 m/s. -/
 theorem forward_integral_term (inp : ℕ → Input) (n : ℕ) :
-    |codeIntegral 0.3 inp n| ≤ 0.3 ∧ |1.2 * codeIntegral 0.3 inp n| ≤ 0.36 := by
-  have h := codeIntegral_bounded 0.3 (by norm_num) inp n
-  exact ⟨h, scaled_bound 1.2 _ 0.3 0.36 (by norm_num) h (by norm_num)⟩
+    |codeIntegral IX_LIMIT inp n| ≤ 0.3 ∧ |KI_X * codeIntegral IX_LIMIT inp n| ≤ 0.36 := by
+  have h := codeIntegral_bounded IX_LIMIT (by norm_num [IX_LIMIT]) inp n
+  exact ⟨le_trans h (by norm_num [IX_LIMIT]),
+    scaled_bound KI_X _ IX_LIMIT 0.36 (by norm_num [KI_X]) h (by norm_num [KI_X, IX_LIMIT])⟩
 
-/-- Sideways axis: `|iy| ≤ 0.08` always, so its term `1.0 * iy` is at most 0.08 m/s. -/
+/-- Sideways axis: `|iy| ≤ 0.08` always, so its term `KI_Y * iy` (gain 1.0) is at most
+0.08 m/s. -/
 theorem lateral_integral_term (inp : ℕ → Input) (n : ℕ) :
-    |codeIntegral 0.08 inp n| ≤ 0.08 ∧ |1.0 * codeIntegral 0.08 inp n| ≤ 0.08 := by
-  have h := codeIntegral_bounded 0.08 (by norm_num) inp n
-  exact ⟨h, scaled_bound 1.0 _ 0.08 0.08 (by norm_num) h (by norm_num)⟩
+    |codeIntegral IY_LIMIT inp n| ≤ 0.08 ∧ |KI_Y * codeIntegral IY_LIMIT inp n| ≤ 0.08 := by
+  have h := codeIntegral_bounded IY_LIMIT (by norm_num [IY_LIMIT]) inp n
+  exact ⟨le_trans h (by norm_num [IY_LIMIT]),
+    scaled_bound KI_Y _ IY_LIMIT 0.08 (by norm_num [KI_Y]) h (by norm_num [KI_Y, IY_LIMIT])⟩
 
-/-- Heading: `|iw| ≤ 0.2` always, so its term `1.5 * iw` is at most 0.3 rad/s. -/
+/-- Heading: `|iw| ≤ 0.2` always, so its term `KI_W * iw` (gain 3.0) is at most 0.6 rad/s:
+as much as the turning command's own clip (`TURN_MAX`, 0.6), so the integral alone can hold
+the command on its clip. -/
 theorem yaw_integral_term (inp : ℕ → Input) (n : ℕ) :
-    |codeIntegral 0.2 inp n| ≤ 0.2 ∧ |1.5 * codeIntegral 0.2 inp n| ≤ 0.3 := by
-  have h := codeIntegral_bounded 0.2 (by norm_num) inp n
-  exact ⟨h, scaled_bound 1.5 _ 0.2 0.3 (by norm_num) h (by norm_num)⟩
+    |codeIntegral IW_LIMIT inp n| ≤ 0.2 ∧ |KI_W * codeIntegral IW_LIMIT inp n| ≤ 0.6 := by
+  have h := codeIntegral_bounded IW_LIMIT (by norm_num [IW_LIMIT]) inp n
+  exact ⟨le_trans h (by norm_num [IW_LIMIT]),
+    scaled_bound KI_W _ IW_LIMIT 0.6 (by norm_num [KI_W]) h (by norm_num [KI_W, IW_LIMIT])⟩
 
 /-- A robot still walking to its spot: after 50 ticks in a row (1 s) with the error outside
 the band, the forward integral is at most 0.066, a term of at most 0.08 m/s. -/
 theorem forward_integral_after_1_s_outside (inp : ℕ → Input) (m : ℕ)
     (hout : ∀ i, m ≤ i → i < m + 50 → (inp i).reset = false ∧ (inp i).band < |(inp i).e|) :
-    |codeIntegral 0.3 inp (m + 50)| ≤ 0.066 := by
+    |codeIntegral IX_LIMIT inp (m + 50)| ≤ 0.066 := by
   unfold codeIntegral
-  have h := integral_leak 0.97 0.995 0.02 0.3 (by norm_num) (by norm_num) (by norm_num)
-    (by norm_num) (by norm_num) inp m 50 hout
-  exact le_trans h (by norm_num)
+  have h := integral_leak LEAK_OUT LEAK_DEAD INTEGRATE_STEP IX_LIMIT (by norm_num [LEAK_OUT])
+    (by norm_num [LEAK_OUT]) (by norm_num [LEAK_DEAD]) (by norm_num [LEAK_DEAD])
+    (by norm_num [IX_LIMIT]) inp m 50 hout
+  exact le_trans h (by norm_num [LEAK_OUT, IX_LIMIT])
 
 /-! ### The commands -/
 
-/-- The forward command: `clip(v_ff + 1.5 * bx + 1.2 * ix, -0.3, vmax)`. -/
-def cmdForward (vff bx ix vmax : ℝ) : ℝ := clip (vff + 1.5 * bx + 1.2 * ix) (-0.3) vmax
+/-- `carry_math.forward_cmd`: `clip(v_ff + KP_X * bx + KI_X * ix, -V_BACK, vmax)`, that is
+`clip(v_ff + 1.5 bx + 1.2 ix, -0.3, vmax)`. -/
+def cmdForward (vff bx ix vmax : ℝ) : ℝ := clip (vff + KP_X * bx + KI_X * ix) (-V_BACK) vmax
 
-/-- The sideways command: `clip(1.5 * by + 1.0 * iy, -side, side)`. -/
-def cmdLateral (ey iy side : ℝ) : ℝ := clip (1.5 * ey + 1.0 * iy) (-side) side
+/-- `carry_math.lateral_cmd`: `clip(y_ff + KP_Y * by + KI_Y * iy, -side, side)`. `yff` is the
+feed-forward (0 everywhere but beside the pickup rack and in the carry). -/
+def cmdLateral (ey iy side yff : ℝ) : ℝ := clip (yff + KP_Y * ey + KI_Y * iy) (-side) side
 
-/-- The turning command: `clip(1.5 * yerr + 1.5 * iw, -turn, turn)`. -/
-def cmdYaw (yerr iw turn : ℝ) : ℝ := clip (1.5 * yerr + 1.5 * iw) (-turn) turn
+/-- `carry_math.yaw_cmd`: `clip(KP_W * yerr + KI_W * iw, -turn, turn)`. -/
+def cmdYaw (yerr iw turn : ℝ) : ℝ := clip (KP_W * yerr + KI_W * iw) (-turn) turn
 
 /-- The forward command is between -0.3 m/s and `vmax`, whatever the errors and the
 integral. `vmax` is 0.3 by default, 0.2 in "reach" and 0.45 in "carry". -/
 theorem cmdForward_bounds (vff bx ix vmax : ℝ) (h : (-0.3 : ℝ) ≤ vmax) :
     -0.3 ≤ cmdForward vff bx ix vmax ∧ cmdForward vff bx ix vmax ≤ vmax := by
+  have e : -V_BACK = (-0.3 : ℝ) := by norm_num [V_BACK]
   unfold cmdForward
+  rw [e]
   exact ⟨le_clip _ _ _ h, clip_le _ _ _⟩
 
-/-- For every `vmax` the task uses (at most 0.45), the forward command is at most 0.45 m/s
-in size. -/
-theorem cmdForward_abs_le (vff bx ix vmax : ℝ) (h : (-0.3 : ℝ) ≤ vmax) (hv : vmax ≤ 0.45) :
+/-- For every `vmax` up to `VMAX_CARRY` (0.45, the largest any step asks for), the forward
+command is at most 0.45 m/s in size. -/
+theorem cmdForward_abs_le (vff bx ix vmax : ℝ) (h : (-0.3 : ℝ) ≤ vmax) (hv : vmax ≤ VMAX_CARRY) :
     |cmdForward vff bx ix vmax| ≤ 0.45 := by
   obtain ⟨h1, h2⟩ := cmdForward_bounds vff bx ix vmax h
-  exact abs_le.mpr ⟨le_trans (by norm_num) h1, le_trans h2 hv⟩
+  have hc : VMAX_CARRY ≤ (0.45 : ℝ) := by norm_num [VMAX_CARRY]
+  exact abs_le.mpr ⟨le_trans (by norm_num) h1, le_trans h2 (le_trans hv hc)⟩
 
-/-- The sideways command is at most `side` in size (0.2 m/s in the code). -/
-theorem cmdLateral_abs_le (ey iy side : ℝ) (hs : 0 ≤ side) : |cmdLateral ey iy side| ≤ side := by
+/-- The sideways command is at most `side` in size (0.2 m/s in the code), whatever the
+feed-forward. -/
+theorem cmdLateral_abs_le (ey iy side yff : ℝ) (hs : 0 ≤ side) :
+    |cmdLateral ey iy side yff| ≤ side := by
   unfold cmdLateral
   exact abs_clip_le _ side hs
 
@@ -183,12 +212,17 @@ theorem cmdYaw_abs_le (yerr iw turn : ℝ) (ht : 0 ≤ turn) : |cmdYaw yerr iw t
 /-- An observation about the forward axis. Its integral term can reach 0.36 m/s, more than
 the 0.3 m/s the command is clipped to. So with the integral at its limit, no feed-forward
 and the default `vmax`, the command stays pinned at +0.3 m/s until the robot is more than
-4 cm PAST its target (`bx < -0.04`). The sideways and heading terms (0.08 of 0.2, 0.3 of
-0.6) cannot do this. -/
+4 cm PAST its target (`bx < -0.04`). The sideways term (0.08 of 0.2) cannot do this. The
+heading term (0.6 of 0.6) reaches its clip but cannot pass it: any error of the other sign
+takes the command off the clip at once. -/
 theorem forward_integral_alone_saturates (bx : ℝ) (hbx : -0.04 ≤ bx) :
-    cmdForward 0 bx 0.3 0.3 = 0.3 := by
-  unfold cmdForward
-  apply clip_eq_hi _ _ _ (by norm_num)
-  linarith
+    cmdForward 0 bx IX_LIMIT VMAX = 0.3 := by
+  have key : cmdForward 0 bx IX_LIMIT VMAX = VMAX := by
+    unfold cmdForward
+    apply clip_eq_hi _ _ _ (by norm_num [V_BACK, VMAX])
+    unfold VMAX KP_X KI_X IX_LIMIT
+    linarith
+  rw [key]
+  norm_num [VMAX]
 
 end Carry

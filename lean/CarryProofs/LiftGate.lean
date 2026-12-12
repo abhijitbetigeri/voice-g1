@@ -1,27 +1,31 @@
 /-
 Target 3: the lift gate (the `lift` phase of `CarryTask.tick`, sim/carry.py).
 
-Every tick the code computes
+Every tick the code computes (the arithmetic is in sim/carry_math.py)
 
     clear = bar_z - self.rest_z
-    is_clear = clear > LIFT_CLEAR - 0.012
-    is_level = abs(sim.beam_tilt()) < LEVEL
-    is_even = all(abs(s - 0.5) < BALANCED for s in share.values())
+    is_clear = clear > LIFT_CLEAR - CLEAR_SLACK                        # is_clear(clear)
+    is_level = abs(tilt) < LEVEL and abs(roll) < ROLL                  # is_level(tilt, roll)
+    is_even = all(abs(s - 0.5) < BALANCED for s in share.values())     # is_even(shares)
     ok = is_clear and is_level and is_even
-    self.good = self.good + dt if ok else 0.0
+    self.good = self.good + dt if ok else 0.0                          # good_step(good, ok, dt)
 
 and hands four yes-or-no facts to the step table (carry/steps.bend): `clear`, `level`,
-`even` and `steady = self.good >= HOLD_S`. The Bend law `lift_moves_off_only_after_the_check`
-(LAWS.bend) proves the table lets the robots move off only when all four are true. What the
-four facts mean in millimetres, newtons and ticks is arithmetic, which Bend cannot state.
-That part is proven here.
+`even` and `steady = self.good >= HOLD_S`. `tilt` is `sim.beam_tilt()` and `roll` is
+`sim.beam_roll()`. The roll test was added on 2026-12-06; this file proves what the
+clearance and tilt tests give without it, and Roll.lean what the whole check gives.
+
+The Bend law `lift_moves_off_only_after_the_check` (LAWS.bend) proves the table lets the
+robots move off only when all four are true. What the four facts mean in millimetres,
+newtons and ticks is arithmetic, which Bend cannot state. That part is proven here.
 
 The model of the bar: a rigid box with half-extents `BEAM_HX`, `BEAM_HY`, `BEAM_HZ` along its
 own three axes, its centre at height `z`. `a`, `s`, `b` are the vertical components of those
 three axes (fore-aft, long, up), so a point of the bar at `(u, d, v)` in the bar's own frame
-is at height `z + u a + d s + v b`. `sim.beam_tilt()` returns `asin(s)`.
+is at height `z + u a + d s + v b`. `sim.beam_tilt()` returns `asin(s)` and
+`sim.beam_roll()` returns `atan2(a, b)`.
 -/
-import CarryProofs.Constants
+import CarryProofs.Derived
 import CarryProofs.Basic
 
 set_option autoImplicit false
@@ -90,9 +94,7 @@ theorem lift_gate_clearance (z a s b u d v rackTop ex ey ez c L : ℝ)
 1.5 degree tilt can take off at the end of a 1.30 m half-length (34.04 mm) leaves more
 than 3.9 mm. -/
 theorem gate_margin : (0.0039 : ℝ) < (LIFT_CLEAR - CLEAR_SLACK) - BEAM_HY * LEVEL := by
-  have hπ : Real.pi < 3927 / 1250 := lt_of_lt_of_eq Real.pi_lt_d4 (by norm_num)
-  unfold LIFT_CLEAR CLEAR_SLACK BEAM_HY LEVEL
-  linarith
+  norm_num [LIFT_CLEAR, CLEAR_SLACK, BEAM_HY, LEVEL]
 
 /-- Both ends are clear. When the gate's clearance and level tests pass, both ends of the
 bar's centre line are more than 3.9 mm above the height the centre line rested at (0.86 m),
@@ -146,9 +148,9 @@ theorem lift_gate_bar_clear_no_roll (z s b u d v : ℝ)
 
 /-! ### Evenly loaded -/
 
-/-- `CarryTask.shares`: a robot's fraction of the measured total hand load, or 0 when the
-total is 1 N or less. -/
-def share (L T : ℝ) : ℝ := if 1 < T then L / T else 0
+/-- `carry_math.share(load, total)`, used by `CarryTask.shares`: a robot's fraction of the
+measured total hand load, or 0 when the total is `MIN_LOAD` (1 N) or less. -/
+def share (L T : ℝ) : ℝ := if MIN_LOAD < T then L / T else 0
 
 /-- The balance test. If robot A's share is within `B` of one half (`B` at most 1/2), the
 hands carry more than 1 N in total and robot A's load is within `B` times the total of half
@@ -158,7 +160,10 @@ theorem gate_share (La Lb B : ℝ) (hB : B ≤ 1 / 2)
     1 < La + Lb ∧ |La - (La + Lb) / 2| < B * (La + Lb) := by
   unfold share at h
   split_ifs at h with hT
-  · refine ⟨hT, ?_⟩
+  · have hT1 : (1 : ℝ) < La + Lb := by
+      unfold MIN_LOAD at hT
+      linarith
+    refine ⟨hT1, ?_⟩
     have hT0 : 0 < La + Lb := by linarith
     obtain ⟨q, hq⟩ : ∃ q : ℝ, q = La / (La + Lb) := ⟨_, rfl⟩
     rw [← hq] at h
@@ -269,5 +274,34 @@ theorem lift_gate_sound (z s La Lb : ℕ → ℝ) (ok : ℕ → Bool) (n : ℕ)
   obtain ⟨hc, ht, hsh⟩ := hok i (hrun i h1 h2)
   exact ⟨lift_gate_ends_clear (z i) (s i) (hs i).1 (hs i).2 hc ht,
     (gate_share (La i) (Lb i) BALANCED (by norm_num [BALANCED]) hsh).2⟩
+
+/-! ### The check as the code computes it
+
+The predicates of sim/carry_math.py, by name. Each has a runnable twin in Exec.lean that is
+proven to agree with it (ExecCorrect.lean) and is run against the Python
+(tests/test_model_match.py). The theorems above take the same conditions written out. -/
+
+/-- `carry_math.is_clear(clear)`: `clear > LIFT_CLEAR - CLEAR_SLACK`. -/
+def clearOk (clear : ℝ) : Prop := clear > LIFT_CLEAR - CLEAR_SLACK
+
+/-- `carry_math.is_level(tilt, roll)`: `abs(tilt) < LEVEL and abs(roll) < ROLL`. -/
+def levelOk (tilt roll : ℝ) : Prop := |tilt| < LEVEL ∧ |roll| < ROLL
+
+/-- `carry_math.share_ok(s)`: `abs(s - 0.5) < BALANCED`. -/
+def shareOk (s : ℝ) : Prop := |s - 1 / 2| < BALANCED
+
+/-- `carry_math.is_even` for the two robots: both shares are within the band. -/
+def evenOk (sA sB : ℝ) : Prop := shareOk sA ∧ shareOk sB
+
+/-- `carry_math.good_step(good, ok, dt)`: `good + dt if ok else 0.0`. -/
+def goodStep (good : ℝ) (ok : Bool) (dt : ℝ) : ℝ := if ok then good + dt else 0
+
+/-- `carry_math.is_steady(good)`: `good >= HOLD_S`. -/
+def steadyOk (good : ℝ) : Prop := HOLD_S ≤ good
+
+/-- The `good` counter is `goodStep` applied tick after tick. -/
+theorem goodTime_succ (dt : ℝ) (ok : ℕ → Bool) (n : ℕ) :
+    goodTime dt ok (n + 1) = goodStep (goodTime dt ok n) (ok n) dt := by
+  rfl
 
 end Carry

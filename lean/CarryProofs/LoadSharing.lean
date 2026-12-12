@@ -14,7 +14,7 @@ The model (statics of a rigid bar):
 The second half adds the grip springs: each hand holds the bar through a vertical spring of
 stiffness `K` (`GRIP_K[2]` in sim/g1sim.py), and the hands are at given heights.
 -/
-import CarryProofs.Constants
+import CarryProofs.Derived
 import CarryProofs.Basic
 
 set_option autoImplicit false
@@ -127,35 +127,35 @@ theorem geometry_split_bound (W s δ a b hA hB fAo fAi fBi fBo : ℝ)
       nlinarith [p1, p2, key]
   exact (le_div_iff₀ hd).mpr core
 
-/-- With the project's numbers and hand midpoints within 12 mm of their slots (the `seat`
-phase's sideways tolerance): each robot's load is within 0.73 N of 29.43 N, about 1.2 % of
-the bar's weight. -/
+/-- With the project's numbers and hand midpoints within `SEAT_SIDE` (12 mm) of their slots,
+the `seat` step's sideways tolerance: each robot's load is within 0.73 N of 29.43 N, about
+1.2 % of the bar's weight. -/
 theorem geometry_split_12_mm (a b hA hB fAo fAi fBi fBo : ℝ)
-    (ha : |a| ≤ 0.012) (hb : |b| ≤ 0.012)
+    (ha : |a| ≤ SEAT_SIDE) (hb : |b| ≤ SEAT_SIDE)
     (force : fAo + fAi + fBi + fBo = WEIGHT)
     (moment : fAo * (-(SPACING + a) - hA) + fAi * (-(SPACING + a) + hA)
             + fBi * ((SPACING + b) - hB) + fBo * ((SPACING + b) + hB) = 0)
     (ownA : fAo = fAi) (ownB : fBo = fBi) :
     |fAo + fAi - WEIGHT / 2| ≤ 0.73 := by
-  have h := geometry_split_bound WEIGHT SPACING 0.012 a b hA hB fAo fAi fBi fBo
-    (by norm_num [WEIGHT, BEAM_MASS, GRAVITY]) (by norm_num [SPACING]) ha hb
+  have h := geometry_split_bound WEIGHT SPACING SEAT_SIDE a b hA hB fAo fAi fBi fBo
+    (by norm_num [WEIGHT, BEAM_MASS, GRAVITY]) (by norm_num [SPACING, SEAT_SIDE]) ha hb
     force moment ownA ownB
-  exact le_trans h (by norm_num [WEIGHT, BEAM_MASS, GRAVITY, SPACING])
+  exact le_trans h (by norm_num [WEIGHT, BEAM_MASS, GRAVITY, SPACING, SEAT_SIDE])
 
-/-- With hand midpoints within 50 mm of their slots (beyond that the `reach` phase calls the
+/-- With hand midpoints within `OFF_LINE` (50 mm) of their slots (beyond that the `reach` step calls the
 carry off): each robot's load is within 3.27 N of 29.43 N, about 5.6 % of the weight, still
 inside the gate's 8 % band. -/
 theorem geometry_split_50_mm (a b hA hB fAo fAi fBi fBo : ℝ)
-    (ha : |a| ≤ 0.05) (hb : |b| ≤ 0.05)
+    (ha : |a| ≤ OFF_LINE) (hb : |b| ≤ OFF_LINE)
     (force : fAo + fAi + fBi + fBo = WEIGHT)
     (moment : fAo * (-(SPACING + a) - hA) + fAi * (-(SPACING + a) + hA)
             + fBi * ((SPACING + b) - hB) + fBo * ((SPACING + b) + hB) = 0)
     (ownA : fAo = fAi) (ownB : fBo = fBi) :
     |fAo + fAi - WEIGHT / 2| ≤ 3.27 := by
-  have h := geometry_split_bound WEIGHT SPACING 0.05 a b hA hB fAo fAi fBi fBo
-    (by norm_num [WEIGHT, BEAM_MASS, GRAVITY]) (by norm_num [SPACING]) ha hb
+  have h := geometry_split_bound WEIGHT SPACING OFF_LINE a b hA hB fAo fAi fBi fBo
+    (by norm_num [WEIGHT, BEAM_MASS, GRAVITY]) (by norm_num [SPACING, OFF_LINE]) ha hb
     force moment ownA ownB
-  exact le_trans h (by norm_num [WEIGHT, BEAM_MASS, GRAVITY, SPACING])
+  exact le_trans h (by norm_num [WEIGHT, BEAM_MASS, GRAVITY, SPACING, OFF_LINE])
 
 /-- A robot shifting load between its own two hands. Robots placed symmetrically (`s` either
 side), hands `h` either side of each robot's midpoint. If within each robot the two hand
@@ -350,9 +350,14 @@ theorem lifting_both_hands_shifts_load (K W s h z σ e0 c fAo fAi fBi fBo : ℝ)
 /-! ### The trim itself stays inside its clamp -/
 
 /-- One tick of the load-shifting height in `_balance`:
-`if abs(err) > 0.01: shift = clip(shift + BALANCE_GAIN * err * dt, -TRIM_MAX, TRIM_MAX)`. -/
+`if abs(err) > SHARE_DEAD: shift = clip(shift + BALANCE_GAIN * err * dt, -TRIM_MAX, TRIM_MAX)`
+(`SHARE_DEAD` is 0.01). The gain, the tick and the clamp are parameters here. -/
 def shiftStep (gain dt trimMax shift err : ℝ) : ℝ :=
-  if 0.01 < |err| then clip (shift + gain * err * dt) (-trimMax) trimMax else shift
+  if SHARE_DEAD < |err| then clip (shift + gain * err * dt) (-trimMax) trimMax else shift
+
+/-- `carry_math.shift_step(shift, err, dt)`: `shiftStep` with the code's gain and clamp. This is
+the definition the runnable twin `CarryExec.shiftStep` is proven equal to. -/
+def codeShiftStep (shift err dt : ℝ) : ℝ := shiftStep BALANCE_GAIN dt TRIM_MAX shift err
 
 /-- The shift after `n` ticks, from 0, for a sequence `err` of smoothed share errors. -/
 def shiftSeq (gain dt trimMax : ℝ) (err : ℕ → ℝ) : ℕ → ℝ
