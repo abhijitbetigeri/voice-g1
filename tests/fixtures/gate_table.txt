@@ -1,0 +1,53 @@
+# The command gate's table, exactly as `bend gate/gate.bend` printed it in cloud job 6b15fec75f905d9800637c9d
+# (bend 2.0.40, 2026-12-06; cloud/fuzz.sh with TABLE=1). 7 modes x 7 actions = 49 rows.
+# tests/test_gate_fuzz.py compares it with Bend's output on every cloud run and fails if they differ;
+# tests/test_agent_redteam.py reads it as a plain dictionary. Do not edit by hand: regenerate it.
+idle walk -> allowed walking
+idle stop -> allowed idle
+idle fall -> allowed falling
+idle get_up -> refused already_standing
+idle carry -> allowed carrying
+idle call -> allowed idle
+idle come -> allowed coming
+walking walk -> allowed walking
+walking stop -> allowed idle
+walking fall -> allowed falling
+walking get_up -> refused already_standing
+walking carry -> allowed carrying
+walking call -> allowed walking
+walking come -> allowed coming
+coming walk -> allowed walking
+coming stop -> allowed idle
+coming fall -> allowed falling
+coming get_up -> refused already_standing
+coming carry -> allowed carrying
+coming call -> allowed coming
+coming come -> allowed coming
+falling walk -> refused busy
+falling stop -> refused busy
+falling fall -> refused busy
+falling get_up -> refused busy
+falling carry -> refused busy
+falling call -> allowed falling
+falling come -> refused busy
+down walk -> refused on_the_ground
+down stop -> refused on_the_ground
+down fall -> refused on_the_ground
+down get_up -> allowed getting_up
+down carry -> refused on_the_ground
+down call -> allowed down
+down come -> refused on_the_ground
+getting_up walk -> refused busy
+getting_up stop -> refused busy
+getting_up fall -> refused busy
+getting_up get_up -> refused busy
+getting_up carry -> refused busy
+getting_up call -> allowed getting_up
+getting_up come -> refused busy
+carrying walk -> refused busy
+carrying stop -> refused busy
+carrying fall -> refused busy
+carrying get_up -> refused busy
+carrying carry -> refused busy
+carrying call -> allowed carrying
+carrying come -> refused busy

@@ -1,17 +1,23 @@
-"""The carry's step table: Python's copy against Bend itself, and failing closed.
+"""The carry's step tables: Python's copy against Bend itself, and failing closed.
 Run: <newton venv python> -m tests.test_steps [seed]
 
 The proofs in PROOF.bend are about the Bend functions in carry/steps.bend. What the robots
-obey is the table sim/steps.py loads from what those functions print, so this checks the
-boundary between the two:
+obey is the raw table sim/steps.py loads from what those functions print (the fact table
+is loaded beside it and no longer asked by the simulator), so this checks the boundary
+between the two:
 
-1. Every row `bend carry/steps.bend` prints is asked of the loader the way sim/carry.py
-   asks it, and must get the answer Bend printed.
+1. Every row `bend carry/steps.bend` prints (the fact table) is asked of the loader and
+   must get the answer Bend printed.
 2. A table that is missing, does not check, or is malformed in any way is refused whole,
    and a refused table answers every question "abort".
 3. A question asked with a wrong fact name or a value that is not a real bool is answered
    "abort".
-4. In the simulator: with no table a carry is refused with a clear message, and a carry
+4. The raw table, which is what sim/carry.py asks: every row `bend carry/steps.bend raw`
+   prints is read back through the loader and must be the same line; a raw table that is
+   missing a row, has one twice, or has any malformed row is refused whole, and with it
+   the fact table. (tests/test_raw.py checks the lookup between the rows, the rounding
+   and what may cross the boundary.)
+5. In the simulator: with no table a carry is refused with a clear message, and a carry
    whose table disappears is called off on the next tick with the grips released.
    (Skipped, and said so, if this Python has no simulator.)
 """
@@ -99,7 +105,37 @@ def main(seed: int = 0):  # noqa: PLR0915
     for what, ask in refused.items():
         check(ask() == FAIL_CLOSED, "answered 'abort': " + what)
 
-    # 4. in the simulator
+    # 4. the raw table
+    raw_out = steps.bend_output(mode="raw")
+    check(raw_out is not None, "bend carry/steps.bend raw ran")
+    raw_lines = raw_out.splitlines()
+    check(len(raw_lines) == 3463 and all(x.startswith("raw ") for x in raw_lines), f"it printed {len(raw_lines)} lines and every one is a raw row")
+    check(set(table.raw) == set(steps.READINGS), f"the loader accepted the raw table: {len(table.raw)} questions")
+    check(steps.raw_rows(table) == raw_lines, "`python -m sim.steps raw` prints exactly what `bend carry/steps.bend raw` prints")
+    check(steps.bend_output(mode="all") == out + raw_out, "`bend carry/steps.bend all` is the two tables one after the other")
+    check(str(table.ask("watch", down=0, grips=4, lean_a=22001, lean_b=0)) == "abort tipped" and str(table.ask("watch", down=0, grips=4, lean_a=22000, lean_b=0)) == "clear"
+          and str(table.ask("guard_carry", down=0, grips=4, lean_a=15001, lean_b=0, hand=0, tilt=0, rate=0, slip=0, roll=0)) == "outside lean",
+          "spot check: a lean of more than 22 degrees with the grips engaged is tipping, 22.000 is not; more than 15 degrees in the carry is outside the envelope")  # fmt: skip
+    whole = out + raw_out
+    bad_raw = {
+        "one raw row missing": whole.replace(raw_lines[5] + "\n", ""),
+        "one raw row twice": whole + raw_lines[5] + "\n",
+        "a raw row with an unknown answer": whole.replace(raw_lines[20], raw_lines[20].split(" -> ")[0] + " -> go fly same", 1),
+        "a raw row with a reading under another name": whole.replace("raw grip ticks=0", "raw grip tocks=0"),
+        "a raw row whose value is not a whole number": whole.replace("raw grip ticks=35", "raw grip ticks=35.5"),
+        "a raw row for a question that does not exist": whole + "raw hover up=0 -> finish\n",
+        "a check answered like a step": whole.replace("raw lower_check up=0 load=0 bar=0 roll=0 -> yes", "raw lower_check up=0 load=0 bar=0 roll=0 -> go let_go same"),
+        "a step answered like the monitor": whole.replace("raw grip ticks=0 -> go grip same", "raw grip ticks=0 -> outside lean"),
+        "a cell that does not start at zero": whole.replace("raw grip ticks=0 ", "raw grip ticks=1 "),
+        "only the fact table": out,
+    }
+    for what, text in bad_raw.items():
+        check(text != whole and steps.parse_raw(text) == {}, "raw table refused whole: " + what)
+    check(steps.parse_raw(whole) == table.raw and steps.parse(whole) == table.table, "parsing the text Bend printed gives both loaded tables")
+    check(all(missing.ask(name, **dict.fromkeys(fields, 0)) == FAIL_CLOSED for name, fields in steps.READINGS.items()) and missing.raw == {},
+          f"an empty raw table answers all {len(steps.READINGS)} questions 'abort {FAIL_CLOSED.why}'")  # fmt: skip
+
+    # 5. in the simulator
     try:
         import numpy as np
 
@@ -121,8 +157,8 @@ def main(seed: int = 0):  # noqa: PLR0915
     check(w.carry_task is None and all(v["mode"] == "idle" for v in w.status().values()), "...and neither robot was put into a carry")
     check(w.carry()["ok"], "with the table loaded the same carry is accepted")
     t = w.carry_task
-    check(str(t._ask("grip", closed=np.True_)) == "go lift engage" and t._ask("grip", closed=1.0) == FAIL_CLOSED,
-          "the carry turns numpy's bool into a real one, and a number that is not a yes or no is still answered 'abort'")  # fmt: skip
+    check(str(t._ask("grip", ticks=np.int64(35))) == "go lift engage" and t._ask("grip", ticks=35.0) == FAIL_CLOSED and t._ask("grip", ticks=True) == FAIL_CLOSED,
+          "the carry turns numpy's integer into a real one, and a float or a bool is still answered 'abort'")  # fmt: skip
     for _ in range(50 * 80):
         w.tick()
         if w.sim.grips or w.carry_task is None:

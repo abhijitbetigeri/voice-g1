@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs inside a cloud job (see cloud/job.sh): install Bend and Lean, then recheck the proofs
 # with Bend's small Lean-proven kernel (`bend PROOF.bend --verdict`).
-#   TIMEOUT=30m cloud/job.sh cloud/bend_verdict.sh gate LAWS.bend PROOF.bend
+#   FLAVOR=cpu-upgrade TIMEOUT=30m cloud/job.sh cloud/bend_verdict.sh gate carry LAWS.bend PROOF.bend
 #
 #   JOB_ENV="LEAN_VERSION=4.34.0"   Lean release to install. Unset: the version Bend names when
 #                                   it is asked for a verdict with no Lean installed.

@@ -4,7 +4,10 @@
 #
 #   FLAVOR=cpu-upgrade TIMEOUT=30m DETACH=1 \
 #   JOB_ENV="TESTS=tests.test_carry:201,202;tests.test_scenarios:211;tests.test_steps" \
-#     cloud/job.sh cloud/sim_test.sh sim gate carry tests LAWS.bend PROOF.bend
+#     cloud/job.sh cloud/sim_test.sh sim gate carry tests/__init__.py tests/test_carry.py tests/test_scenarios.py tests/test_steps.py
+#
+# Send the test files the TESTS list names and what they import, not all of tests/ (a payload
+# that large is refused with HTTP 413).
 #
 #   TESTS   "module:seed,seed;module:seed;module"  (no spaces). A module with seeds runs as
 #           `python -m module <seed>` once per seed; one without runs as `python -m module`.

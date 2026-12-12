@@ -36,6 +36,13 @@ CASES = [
     ("d call bravo and walk", [u("Call Bravo over and walk together.")], "call_robot", {"caller": "alpha", "target": "bravo", "walk_together": True}),
     ("bravo stop", [u("Bravo, stop.")], "stop", {"robot": "bravo"}),
     ("e carry the beam", [u("Call Bravo over and walk together."), a("Alpha called Bravo. They are walking together."), u("Now pick up that big beam together and carry it to the other rack.")], "carry_beam", {}),
+    # which way to walk: "backward" is in reverse, "back" is turned around
+    ("walk backwards", [u("Alpha, walk backwards.")], "walk", {"robot": "alpha", "direction": "backward"}),
+    ("go back", [u("Alpha, walk on the ice."), a("Alpha is walking onto the ice."), u("Now go back.")], "walk", {"robot": "alpha", "direction": "back"}),
+    ("turn around and walk back to the start", [u("Alpha, walk on the ice."), a("Alpha is walking onto the ice."), u("Turn around and walk back to the start.")], "walk", {"robot": "alpha", "direction": "back"}),
+    ("bravo back up a bit", [u("Back up a bit, Bravo.")], "walk", {"robot": "bravo", "direction": "backward"}),
+    ("step back", [u("Alpha, stop."), a("Alpha stopped."), u("Step back a little.")], "walk", {"robot": "alpha", "direction": "backward"}),
+    ("bravo come back", [u("Bravo, walk on the ice."), a("Bravo is walking onto the ice."), u("Bravo, come back.")], "walk", {"robot": "bravo", "direction": "back"}),
 ]
 
 
