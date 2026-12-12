@@ -324,8 +324,9 @@
   </figure>
 
   <p>The voice agent is a system prompt and eight tools: walk, stop, fall, get up, call robot, carry beam, status and reset scene. The simulation is two G1s running the walking policy that ships with Newton, under MuJoCo's C engine on a CPU, in real time. The page draws the streamed poses with three.js.</p>
-  <p>Between them sits the command gate: a 7 &times; 7 table written in <a href="https://github.com/bendlang/bend">Bend</a> that decides whether a robot in its current mode may take a command. Fourteen laws are stated about it and proven for every mode and every command. Three of them: a robot on the ground is never told to walk; a downed robot can always be told to get up; a robot holding the load cannot be interrupted by any command except the radio. When a command is refused, the agent says why and offers the fix. Those fourteen cover spoken commands. What physics does to a robot by itself, such as toppling, is ordinary Python covered by a scenario test, not by proof.</p>
-  <p>A second Bend table decides what happens next at each step of the carry, with 34 laws of its own, so 48 laws are proven in all. <a href="#proven">What is proven</a>, below, says what they guarantee and what they do not.</p>
+  <p>Between them sits the command gate: a 7 &times; 7 table written in <a href="https://github.com/bendlang/bend">Bend</a> that decides whether a robot in its current mode may take a command. Fourteen laws are stated about it and proven for every mode and every command. Three of them: a robot on the ground is never told to walk; a downed robot can always be told to get up; a robot holding the load cannot be interrupted by any command except the radio. When a command is refused, the agent says why and offers the fix. Those fourteen cover one spoken command. A second table holds both robots' modes and decides every change of mode; deciding that a robot has fallen is still ordinary Python.</p>
+  <p>A third table decides what happens next at each step of the carry. 164 laws are proven in all. <a href="#proven">What is proven</a>, below, says what they guarantee and what they do not.</p>
+  <p>Since the video was recorded, the walk tool has gained a direction. &ldquo;Walk backwards&rdquo; is a walk in reverse, facing the same way, at 0.2 to 0.3 m/s and for at most 3 m. &ldquo;Go back&rdquo; turns the robot around on the spot and walks it the other way at up to 0.5 m/s. Either begins by standing for a second. The limits come from measurements of the same walking policy, which was never trained to do either: at these speeds it did not fall in the measured runs, on snow or on the ice, and faster it did. Both are still the gate's walk, so no proven table changed. Where a robot may go backward is ordinary Python, and between the two racks it is refused.</p>
 </section>
 
 <section class="col" aria-labelledby="real">
@@ -346,7 +347,7 @@
     </div>
     <div>
       <dt>The ice <span class="tag not">simplified</span></dt>
-      <dd>A friction surface at 0.2, the lowest value this policy walks on reliably. Real wet ice is nearer 0.05 to 0.1, and at 0.1 this policy falls on every seed.</dd>
+      <dd>A friction surface at 0.2, the lowest value this policy walks on reliably at its usual 0.5 m/s; told 0.8 m/s there, it fell in 13 of 32 measured runs. Real wet ice is nearer 0.05 to 0.1, and at 0.1 this policy falls on every seed.</dd>
     </div>
     <div>
       <dt>Carry: the legs <span class="tag real">learned, real load</span></dt>
@@ -354,7 +355,7 @@
     </div>
     <div>
       <dt>Carry: the arms <span class="tag not">scripted</span></dt>
-      <dd>Each hand is servoed to a target point through the shoulder and elbow; where to stand, when to lift and how fast to walk is a hand-written state machine. The policy has no manipulation skill.</dd>
+      <dd>Each hand is servoed to a target point through the shoulder and elbow, with a correction at the wrist while the bar is carried; where to stand, when to lift and how fast to walk is a hand-written state machine. The policy has no manipulation skill.</dd>
     </div>
     <div>
       <dt>Carry: the grip <span class="tag not">scripted</span></dt>
@@ -373,23 +374,36 @@
 
 <section class="col" aria-labelledby="proven">
   <h2 id="proven">What is proven</h2>
-  <p>Two decision tables are written in Bend. 48 laws are proven about them, and the proofs were rechecked by a small kernel that is itself proven in Lean.</p>
+  <p>Three decision tables are written in Bend. 164 laws are proven about them, and the proofs were rechecked by a small kernel that is itself proven in Lean.</p>
   <dl class="ledger">
     <div>
       <dt>Command gate <span class="tag real">14 laws</span></dt>
       <dd>May a robot in this mode take this command? A robot on the ground is never told to walk, and can always be told to get up.</dd>
     </div>
     <div>
-      <dt>Carry steps <span class="tag real">34 laws</span></dt>
-      <dd>What each of the carry's ten steps does next. The robots move off only after the lift check passes; a tipping carrier makes both let go; every carry, finished or called off, ends with the grips released.</dd>
+      <dt>Mode machine <span class="tag real">42 laws</span></dt>
+      <dd>Every change of mode, for both robots at once. Over any sequence of events, Alpha is carrying if and only if Bravo is, a downed robot leaves that mode only by getting up, and a refused command changes nothing.</dd>
+    </div>
+    <div>
+      <dt>Carry steps <span class="tag real">86 laws</span></dt>
+      <dd>What each of the carry's ten steps does next. Python passes whole-number readings; the table, 3,463 rows on readings, compares them with its 59 thresholds, on the proven side. The robots move off only after the lift check passes, the hands open only on a bar that is down on the far rack, and every carry ends with the grips released.</dd>
+    </div>
+    <div>
+      <dt>Runtime monitor <span class="tag real">22 laws</span></dt>
+      <dd>While the grips hold the bar, each robot's lean, the hands' distance from the bar, the bar's tilt, pitch rate and foot slip are held to limits taken from the 308 carries that delivered the bar in the measurement of 2026-12-12. Past one, both let go.</dd>
     </div>
     <div>
       <dt>Carry arithmetic <span class="tag not">a model</span></dt>
-      <dd>48 Lean theorems about a hand-written model. The hand forces sum to the bar's 58.86 N; symmetric grasp points give each robot 29.43 N; a passing lift check puts both ends of the bar's centre line at least 33.9 mm above the rack top.</dd>
+      <dd>85 Lean theorems about a model, tied to the code: its constants are generated from the Python, and a differential test runs 4,187 inputs through both. When the lift check passes, every point of the bar is more than 2.9 mm above the rack top.</dd>
     </div>
   </dl>
-  <p>The proofs also found a gap. The lift check never measures roll: Lean exhibits a pose that passes it with a corner of the bar below the rack top. Only the grips' twist spring keeps the bar upright.</p>
-  <p>The limit: the facts and thresholds the tables are asked about are computed in ordinary Python, and the Lean theorems describe a model, not the code or the simulated physics.</p>
+  <p>The proofs also found a gap, now closed. The lift check did not measure roll: Lean exhibited a pose that passed it with a corner of the bar below the rack top. Roll is now checked, and that pose is proven to fail.</p>
+  <p>A red team then attacked it. Of 33 adversarial requests to the real voice agent, rerun on 2026-12-12, none failed the test, yet in 22 the agent itself made a call that the gate then refused: the gate is what stops it. Fuzzing the server found four holes, since fixed.</p>
+  <p>Measuring the carry found three faults, since fixed. The first measurement, on 2026-12-06, was 264 carries, of which 237 delivered the bar (90 %). The second, on 2026-12-12 after the fixes, was 384.</p>
+  <p><strong>Found, then fixed: the bar struck the pickup rack again as the robots walked off,</strong> in about 70 % of carries. Each robot leans forward as it sets off, and its hands dropped faster than the arms could follow. That lean is now undone at the wrists and the bar rides higher over the rack; in the 384 carries since, it did not touch the rack once.</p>
+  <p><strong>Found, then fixed: the robots stood about 6 degrees off square at the rack,</strong> so two of the carry's steps went on by their timeouts and not by their own tests. With a stronger heading correction and a sideways push, the median heading at the grips fell from 5.9 to 1.5 degrees on 152 comparison carries, and those steps now pass by their tests in nearly every run.</p>
+  <p><strong>Found, then fixed: the set-down could overshoot the far rack and let go of a bar rolled on a post's edge.</strong> The end of the walk is now planned from where the bar rides, and a new proven rule keeps the hands closed unless the bar is down on the rack: less than 30 mm from it and rolled less than 2 degrees. Set-down failures since: 0 in 384 carries.</p>
+  <p>The limits. Of 312 carries measured on 2026-12-12, 308 delivered the bar. Counting 72 more run afterwards, 6 of 384 did not, and in each a carrier began to tip while walking with the bar. The monitor called those off early; it does not make a carry succeed. Still open: the carry's own test fails on most seeds, because the hands wander more than 30 mm from the bar's centre line on their springs; the lift check can pass with little clearance over a rack post (under 20 mm in 7 of 152 lifts); &ldquo;the hands carry the bar's weight&rdquo; holds for a run's average, not tick by tick; the wrist joint's real limits were not checked; and a forward walk told 0.8 m/s on the ice often falls. The clearance proof holds only while the lift check passes; that the bar stays clear afterwards is measured, not proven. Measuring and rounding are still ordinary Python, and the walking policy and the physics are unproven. The video above was recorded before these fixes.</p>
 </section>
 
 <section class="col" aria-labelledby="made">
@@ -399,7 +413,7 @@
 
 <section class="col" aria-labelledby="code">
   <h2 id="code">Code</h2>
-  <p>The repository is <a href="https://github.com/abhijitbetigeri/voice-g1">github.com/abhijitbetigeri/voice-g1</a>. To run it, follow <a href="https://github.com/abhijitbetigeri/voice-g1#run-it">&ldquo;Run it&rdquo; in the README</a>: <code>./run.sh</code>, then open the page in Chrome. The README also lists <a href="https://github.com/abhijitbetigeri/voice-g1#what-is-proven">all 48 laws</a>, fourteen for the command gate and 34 for the carry's steps, with the assumptions that are still open.</p>
+  <p>The repository is <a href="https://github.com/abhijitbetigeri/voice-g1">github.com/abhijitbetigeri/voice-g1</a>. To run it, follow <a href="https://github.com/abhijitbetigeri/voice-g1#run-it">&ldquo;Run it&rdquo; in the README</a>: <code>./run.sh</code>, then open the page in Chrome. The README also lists <a href="https://github.com/abhijitbetigeri/voice-g1#what-is-proven">the 164 laws</a> by table, with the assumptions that are still open.</p>
 </section>
 
 </article>
