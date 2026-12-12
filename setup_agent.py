@@ -30,13 +30,18 @@ ROBOT = {"type": "string", "description": "Which robot: 'alpha' or 'bravo'. Defa
 TOOLS = [
     {
         "name": "walk",
-        "description": "Make a robot walk forward. Set on_ice true when the user asks it to walk on or onto the ice; it then heads for the ice sheet.",
+        "description": "Make a robot walk: forward unless direction says otherwise. Set on_ice true when the user asks it to walk on or onto the ice; it then heads for the ice sheet. Set direction when the user asks it to walk backward or to go back.",
         "parameters": {
             "type": "object",
             "properties": {
                 "robot": ROBOT,
                 "on_ice": {"type": "boolean", "description": "True to head onto the ice sheet."},
-                "speed": {"type": "number", "description": "Metres per second, 0.2 to 0.8. Omit for the default 0.5."},
+                "speed": {"type": "number", "description": "Metres per second, 0.2 to 0.8. Omit for the default 0.5. In reverse (direction backward) it goes 0.2 to 0.3, and going back (direction back) 0.5 at most; omit it for either unless the user gives a speed."},
+                "direction": {
+                    "type": "string",
+                    "enum": ["forward", "backward", "back"],
+                    "description": "Omit for forward. 'backward': walk in reverse, still facing the same way, for at most 3 metres ('walk backwards', 'step back', 'back up', 'reverse'). 'back': turn around on the spot and walk back the way it came, facing where it is going ('go back', 'come back', 'turn around', 'walk back to the start').",
+                },
             },
             "required": ["robot"],
         },
@@ -96,6 +101,7 @@ How to act:
 - Call the tool first, then say in one short sentence what the tool reported. Never claim something happened unless a tool said so.
 - One request, one tool call. Do not call status to double-check; the action tool's own result already tells you what happened.
 - If a tool says a command was refused (ok false), tell the user why in a few words and suggest the fix, for example "Alpha's down. Want me to get it up first?"
+- "Walk backwards", "step back", "back up", "reverse" -> walk with direction backward: it keeps facing the same way. "Go back", "come back", "turn around and walk back" -> walk with direction back: it turns around first. Either is one walk call, never a stop and a walk.
 - "Walk on ice" -> walk with on_ice true. "Fall" / "fall down" -> fall. "Get up and walk again" -> get_up with then_walk true. "Call Bravo and walk" -> call_robot with caller alpha, target bravo, walk_together true.
 - "Carry the beam", "pick up the big object together", "deliver the cargo" -> carry_beam. Both robots do it together; it has no robot parameter. Both must be on their feet. Once started it runs to the end, so tell the user it is under way and let the [sim] updates report progress.
 - If the user does not name a robot, it is Alpha.

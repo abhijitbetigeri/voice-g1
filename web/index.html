@@ -115,6 +115,7 @@
   <button class="chip" data-say="Alpha, get up and walk again."><em>c</em>“Get up and walk again.”</button>
   <button class="chip" data-say="Alpha, call Bravo and walk together."><em>d</em>“Call Bravo and walk.”</button>
   <button class="chip" data-say="Pick up the beam together and carry it to the far rack."><em>e</em>“Carry the beam together.”</button>
+  <button class="chip" data-say="Alpha, turn around and go back."><em>f</em>“Go back.”</button>
   <button class="chip quiet" data-say="Reset the scene.">Reset the scene</button>
   <p class="note">Walking is a learned policy and the fall is a real physics fall. Getting up is a scripted animation. In the carry the legs bear the real load, shared evenly; the arm motion is scripted and the grip is a spring link at each palm. The faces are drawn by the viewer and react to each robot's measured motion.</p>
 </aside>
@@ -290,7 +291,7 @@ class Face {
     const speed = Math.hypot(this.vel.x, this.vel.y);
     if (loaded && others.beam) tgt = others.beam;
     else if (others.head && others.head.distanceTo(this.pos) < 3.5 && (mode === "idle" || mode === "coming" || others.mode === "down")) tgt = others.head;
-    else if (speed > 0.12) tgt = new THREE.Vector3(this.pos.x + (this.vel.x / speed) * 2.6, this.pos.y + (this.vel.y / speed) * 2.6, 0.25);
+    else if (speed > 0.12 && !others.reversing) tgt = new THREE.Vector3(this.pos.x + (this.vel.x / speed) * 2.6, this.pos.y + (this.vel.y / speed) * 2.6, 0.25);
     else tgt = others.camera;
     let yaw = 0, pitch = 0;
     if (tgt && mode !== "down") {
@@ -490,7 +491,8 @@ function tick() {
       const st = lastStatus?.robots?.[NAMES[f.r]] || {}, o = faces[1 - i];
       const mode = (st.mode || "idle").replace("_", " ");
       f.update(dtF, mode, !!st.on_ice, carried && mode === "carrying",
-        { beam: carried && beam ? beam.position : null, head: o ? o.pos : null, mode: o ? (lastStatus?.robots?.[NAMES[o.r]]?.mode || "") : "", camera: camSim });
+        { beam: carried && beam ? beam.position : null, head: o ? o.pos : null, mode: o ? (lastStatus?.robots?.[NAMES[o.r]]?.mode || "") : "", camera: camSim,
+          reversing: st.mode === "walking" && st.direction === "backward" });
     });
   }
   controls.update();
@@ -533,14 +535,16 @@ function cmd(action, robot, args = {}) {
   });
 }
 
-const NOTABLE = /is down|back on its feet|reached|walking together|slipped|caught itself|end of the field|couldn't reach|is waiting|lining up|in their hands|Lifted|Setting the beam|on the far rack|carry is off|did not stay|called off/;
+const NOTABLE = /is down|back on its feet|reached|walking together|slipped|caught itself|end of the field|couldn't reach|is waiting|lining up|in their hands|Lifted|Setting the beam|on the far rack|carry is off|did not stay|called off|turned around|turned to the ice|in its way|backed up|stopped following/;
 function onStatus(m) {
   lastStatus = m;
   for (const n of NAMES) {
     const r = m.robots[n]; if (!r) continue;
-    const b = $(n + "-mode"); b.textContent = r.mode.replace("_", " "); b.className = "badge " + r.mode;
+    // which way a walk is going: "backward" is in reverse, "back" is turned around (older servers send no direction)
+    const doing = r.mode !== "walking" ? r.mode.replace("_", " ") : r.turning ? "turning around" : r.direction === "backward" ? "walking backward" : r.direction === "back" ? "walking back" : "walking";
+    const b = $(n + "-mode"); b.textContent = doing; b.className = "badge " + r.mode;
     $(n + "-pos").textContent = `${r.on_ice ? "on ice" : "on snow"} · x ${r.x.toFixed(1)}  y ${r.y.toFixed(1)}`;
-    const i = NAMES.indexOf(n); if (tags[i]) tags[i].textContent = `${n.toUpperCase()} · ${r.mode.replace("_", " ")}`;
+    const i = NAMES.indexOf(n); if (tags[i]) tags[i].textContent = `${n.toUpperCase()} · ${doing}`;
   }
   if (m.cargo) {
     $("cargo-state").textContent = m.cargo.state.replace("on the ", "").replace("being ", "");
@@ -565,7 +569,7 @@ async function run(action, robot, args) {
   return JSON.stringify({ ok: res.ok, message: res.message });
 }
 const tools = {
-  walk: (p) => run("walk", p.robot || "alpha", { on_ice: !!p.on_ice, speed: p.speed }),
+  walk: (p) => run("walk", p.robot || "alpha", { on_ice: !!p.on_ice, speed: p.speed, direction: p.direction }),
   stop: (p) => run("stop", p.robot || "alpha"),
   fall: (p) => run("fall", p.robot || "alpha"),
   get_up: (p) => run("get_up", p.robot || "alpha", { then_walk: !!p.then_walk }),
@@ -658,6 +662,8 @@ async function text(t) {
   if (conversation) { say("user", "You", t); conversation.sendUserMessage(t); return; }
   say("user", "You", t);
   const s = t.toLowerCase(), robot = /\bbravo\b/.test(s) && !/call|radio|come/.test(s) ? "bravo" : "alpha";
+  // "backward(s)", "reverse", "back up", "step back": in reverse. Any other "back", or "turn around": turn round and walk back.
+  const way = /\bbackwards?\b|\brevers(e|ing)\b|\bback(ing)? up\b|\bsteps? back\b/.test(s) ? "backward" : /\bback\b|\bturn(ing)? around\b/.test(s) ? "back" : undefined;
   let out;
   if (/reset|restart/.test(s)) out = await tools.reset_scene();
   else if (/call|radio|come here|come over/.test(s)) out = await tools.call_robot({ caller: /bravo,? call|bravo calls/.test(s) ? "bravo" : "alpha", target: /bravo,? call|bravo calls/.test(s) ? "alpha" : "bravo", walk_together: true });
@@ -665,9 +671,10 @@ async function text(t) {
   else if (/get up|stand up|get back/.test(s)) out = await tools.get_up({ robot, then_walk: /walk|go/.test(s) });
   else if (/fall|slip|drop/.test(s)) out = await tools.fall({ robot });
   else if (/stop|halt|freeze|wait/.test(s)) out = await tools.stop({ robot });
+  else if (way) out = await tools.walk({ robot: /\bbravo\b/.test(s) ? "bravo" : "alpha", on_ice: /ice/.test(s), direction: way });   // "Bravo, come back" is for Bravo
   else if (/walk|go|move|forward/.test(s)) out = await tools.walk({ robot, on_ice: /ice/.test(s) });
   else if (/status|where|what/.test(s)) out = await tools.status();
-  else return say("agent", "Mission Control (offline)", "Start voice for free-form requests. Offline I know: walk on ice, fall, get up and walk, call Bravo, carry the beam, stop, reset.");
+  else return say("agent", "Mission Control (offline)", "Start voice for free-form requests. Offline I know: walk on ice, go back, walk backward, fall, get up and walk, call Bravo, carry the beam, stop, reset.");
   say("agent", "Mission Control (offline)", JSON.parse(out).message);
 }
 $("say").addEventListener("keydown", (e) => { if (e.key === "Enter") { text(e.target.value); e.target.value = ""; } });
