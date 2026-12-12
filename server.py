@@ -10,6 +10,7 @@ WebSocket /ws:
   server -> client  binary: body poses, float32 (n_bodies x 7), 25 Hz
                     text:   {"type": "status", "robots": {...}, "cargo": {...}, "events": [...]} at 5 Hz
   client -> server  {"id": 1, "action": "walk", "robot": "alpha", "args": {...}}
+                    (a walk's args: on_ice, speed, direction "forward" | "backward" | "back"; all optional)
                     -> {"type": "result", "id": 1, "ok": true, "message": "..."}
 """
 
@@ -125,48 +126,82 @@ async def http_handler(connection, request):
     return respond(200, f.read_bytes(), ctype)
 
 
-def run_command(msg: dict) -> dict:
+def robot_name(value, default: str) -> str | None:
+    """A robot's name as the world spells it: lower case, nothing around it. Names are put
+    into that form here, once, so that a default worked out from one ("the other robot")
+    is worked out from the name the world will see. `default` if no name was given (absent,
+    null or empty). None if what was given is not text at all (a number, a list): that is
+    refused, not guessed at."""
+    if value is None or value == "":
+        return default
+    return value.strip().lower() if isinstance(value, str) else None
+
+
+def run_command(msg) -> dict:
+    """One message from a client: {ok, message}. It must not raise, whatever a client
+    sends: what is not understood is refused, and a refusal has changed nothing. A bad
+    argument is refused, never repaired into something the client did not ask for; the
+    arguments checked by the world itself are the walking speed and the walking direction,
+    which are handed on exactly as the client wrote them (World.command)."""
+    if not isinstance(msg, dict):
+        return {"ok": False, "message": 'A command is a JSON object such as {"action": "walk", "robot": "alpha"}.'}
     action = msg.get("action", "")
-    args = msg.get("args") or {}
-    robot = msg.get("robot") or "alpha"
+    args = msg.get("args")
+    if args is None:
+        args = {}
+    elif not isinstance(args, dict):
+        return {"ok": False, "message": '"args" must be a JSON object such as {"speed": 0.5}, or be left out.'}
     if action == "status":
         return {"ok": True, "message": world.describe()}
     if action == "reset":
         world.reset()
         return {"ok": True, "message": "Scene reset. Both robots are back at the start."}
-    if action == "walk":
-        return world.command(robot, "walk", surface="ice" if args.get("on_ice") else "", speed=args.get("speed"))
-    if action in ("stop", "fall"):
-        return world.command(robot, action)
-    if action == "get_up":
-        return world.command(robot, "get_up", then_walk=bool(args.get("then_walk")))
     if action == "carry":
         return world.carry()
-    if action == "call":
-        caller, target = robot, args.get("target") or ("bravo" if robot == "alpha" else "alpha")
+    if action in ("walk", "stop", "fall", "get_up", "call"):
+        robot = robot_name(msg.get("robot"), "alpha")
+        if robot is None:
+            return {"ok": False, "message": "The robot must be named in text: alpha or bravo."}
+        if action == "walk":
+            return world.command(robot, "walk", surface="ice" if args.get("on_ice") else "", speed=args.get("speed"), direction=args.get("direction"))
+        if action in ("stop", "fall"):
+            return world.command(robot, action)
+        if action == "get_up":
+            return world.command(robot, "get_up", then_walk=bool(args.get("then_walk")))
+        target = robot_name(args.get("target"), "bravo" if robot == "alpha" else "alpha")
+        if target is None:
+            return {"ok": False, "message": "The robot to call must be named in text: alpha or bravo."}
         together = bool(args.get("walk_together", True))
-        notes = []
         # A walking caller stops to wait, so the other robot can catch up. That is a
-        # separate gated "stop", not a side effect of the call.
-        if together and world.status().get(caller, {}).get("mode") == "walking":
-            notes.append(world.command(caller, "stop")["message"])
-        res = world.command(caller, "call", target=target, then_walk_together=together)
-        res["message"] = " ".join(notes + [res["message"]])
-        return res
-    return {"ok": False, "message": f"unknown action '{action}'"}
+        # separate gated "stop", not a side effect of the call, and the world carries it
+        # out only if the call itself is accepted (stop_first): a refused call leaves the
+        # caller walking.
+        return world.command(robot, "call", target=target, then_walk_together=together, stop_first=together)
+    return {"ok": False, "message": f"unknown action '{action[:40]}'" if isinstance(action, str) else "unknown action: an action is named in text"}
 
 
 async def ws_handler(ws):
     clients.add(ws)
+    loop = asyncio.get_running_loop()
     try:
         await ws.send(json.dumps({"type": "hello", "names": ["alpha", "bravo"], "props": PROPS}))
         async for raw in ws:
             try:
                 msg = json.loads(raw)
-            except ValueError:
+            except (ValueError, RecursionError):  # not JSON, or nested too deep to read
                 continue
-            res = await asyncio.get_running_loop().run_in_executor(None, run_command, msg)
-            await ws.send(json.dumps({"type": "result", "id": msg.get("id"), **res}))
+            mid = msg.get("id") if isinstance(msg, dict) else None
+            # Every message that parsed is answered, and no message ends the connection.
+            # run_command is written not to raise; if it does all the same (a bug), the
+            # client is told the command failed instead of being cut off mid-conversation.
+            try:
+                res = await loop.run_in_executor(None, run_command, msg)
+                out = json.dumps({"type": "result", "id": mid, **res})
+            except Exception as e:  # noqa: BLE001
+                print(f"COMMAND FAILED: {type(e).__name__}: {e}", flush=True)
+                mid = mid if isinstance(mid, (str, int, float)) else None
+                out = json.dumps({"type": "result", "id": mid, "ok": False, "message": f"The server could not carry that out ({type(e).__name__}). Check the robots before going on."})
+            await ws.send(out)
     finally:
         clients.discard(ws)
 

@@ -318,6 +318,15 @@ class G1Sim(FleetSim):
         """How far the beam's long axis is from level, rad."""
         return float(math.asin(np.clip(quat_rotate(self.beam_pose()[1], np.array([0.0, 1.0, 0.0]))[2], -1.0, 1.0)))
 
+    def beam_roll(self) -> float:
+        """How far the beam's section has turned about its long axis, rad. 0 is upright.
+
+        From how far up the beam's fore-aft axis and its top face point: positive when the
+        forward edge is the higher one.
+        """
+        q = self.beam_pose()[1]
+        return float(math.atan2(quat_rotate(q, np.array([1.0, 0.0, 0.0]))[2], quat_rotate(q, UP)[2]))
+
     # -- grips ---------------------------------------------------------------
 
     def grip(self, r: int):
