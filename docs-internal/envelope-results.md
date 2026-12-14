@@ -58,7 +58,7 @@ Same rule as section 10.1: the largest value any delivered carry reached in that
 | bar roll, carry only (degrees) | | 3.7 → 3.2 | |
 
 - In machine units, lift / carry / set-down (`ENV_*` in `sim/carry.py`, `MON_*` in `carry/steps.bend`): lean 9900 / 15000 / 5200 mdeg; hand 420 / 860 / 340 tenths of a mm; tilt 2700 / 3300 / 1900 mdeg; rate 31000 / 41000 / 18000 mdeg/s; slip 590 / 1100 / 110 mm/s; roll 3200 mdeg.
-- The laws that pin these numbers (`mon_envelope_of_the_lift`, `mon_envelope_of_the_carry`, `mon_envelope_of_the_set_down` and three laws about the bar's roll) had their numbers changed and carry an `# AMENDED 2026-12-12` note with the old values. That is an edit to existing laws, made because the measured behaviour changed.
+- The laws that pin these numbers (`mon_envelope_of_the_lift`, `mon_envelope_of_the_carry`, `mon_envelope_of_the_set_down` and three laws about the bar's roll) had their numbers changed and carry an `# AMENDED 2026-12-12` note with the old values. That is an edit to existing laws, made because the measured behaviour changed. The person accepted it on 2026-12-13, together with the seven amended set-down laws.
 - Section 10.1 expected the set-down limits to tighten once the overshoot was fixed ("remeasure and tighten"). They did: lean 11 → 5.2 degrees, tilt 4.3 → 1.9, pitch rate 47 → 18, slip 0.94 → 0.11.
 
 ### The model's assumptions, with the new numbers

@@ -571,6 +571,9 @@ law raw_lean_without_a_grip_is_not_an_alarm:
 # "the bar is down" means down ON the rack: less than 30.0 mm from it and rolled less than
 # 2 degrees. Each amended law says below what changed in it. The new laws about this are at
 # the end of the raw block (`raw_lower_holds_a_bar_off_the_rack` and the five after it).
+#
+# ACCEPTED 2026-12-13: the person read the seven amendments of this section and accepted
+# them as they stand.
 
 # LAW: a bar 12.0 mm or more above its resting height is not let go: Lower's verdict is
 # never to go on to LetGo.
@@ -955,6 +958,9 @@ law raw_planned_release_only_in_let_go:
 # changed in these laws. Before, from 237 delivered carries on 2026-12-06: lift 12000, 750,
 # 3700, 34000, 660; carry 14000, 740, 3900, 41000, 1100; set-down 11000, 960, 4300, 47000,
 # 940; roll in the carry 3700.
+#
+# ACCEPTED 2026-12-13: the person accepted these refitted numbers, in the three envelope
+# laws and the three laws about the bar's roll, as they stand.
 # `s` is the step the pair is in.
 
 # LAW: the envelope of the lift: lean 9.9 degrees, a hand 42.0 mm from the bar's centre
