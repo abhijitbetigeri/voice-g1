@@ -138,6 +138,23 @@ def Laws.on_feet_walks(m, e):
     case Gate.Carrying{}:
       Empty.absurd({Gate.Refused{Gate.Busy{}} == Gate.Allowed{Gate.Walking{}} : Gate.Verdict}, true_is_not_false(e))
 
+def Laws.on_feet_stops(m, e):
+  match m:
+    case Gate.Idle{}:
+      {==}
+    case Gate.Walking{}:
+      {==}
+    case Gate.Coming{}:
+      {==}
+    case Gate.Falling{}:
+      Empty.absurd({Gate.decide(Gate.Falling{}, Gate.Stop{}) == Gate.Allowed{Gate.Idle{}} : Gate.Verdict}, true_is_not_false(e))
+    case Gate.Down{}:
+      Empty.absurd({Gate.decide(Gate.Down{}, Gate.Stop{}) == Gate.Allowed{Gate.Idle{}} : Gate.Verdict}, true_is_not_false(e))
+    case Gate.GettingUp{}:
+      Empty.absurd({Gate.decide(Gate.GettingUp{}, Gate.Stop{}) == Gate.Allowed{Gate.Idle{}} : Gate.Verdict}, true_is_not_false(e))
+    case Gate.Carrying{}:
+      Empty.absurd({Gate.decide(Gate.Carrying{}, Gate.Stop{}) == Gate.Allowed{Gate.Idle{}} : Gate.Verdict}, true_is_not_false(e))
+
 def Laws.on_feet_falls(m, e):
   match m:
     case Gate.Idle{}:
@@ -1880,6 +1897,125 @@ def Laws.raw_lower_off_the_rack_ends_as_not_set_down(up, load, bar, roll, rest, 
 
 def Laws.raw_lower_lets_go_of_a_bar_resting_on_the_rack(up, load, bar, roll, rest, ticks, e1, e2):
   raw_lower_resting(Bool.and(U32.is_lt(up, 120), Bool.and(U32.is_lt(bar, 300), U32.is_lt(roll, 2000))), U32.is_lt(load, 8000), U32.is_ge(rest, 16), U32.is_ge(ticks, 601), e1, e2)
+
+# ---- every time limit binds: the facts first, then the comparisons
+
+def raw_approach_ends0(lined_up: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtApproach{lined_up, True{}}), Steps.Approach{}) : Bool}:
+  match lined_up:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def raw_approach_ends(lined_up: Bool, late: Bool, e: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtApproach{lined_up, late}), Steps.Approach{}) : Bool}:
+  %e : {False{} == Steps.goes_to(Steps.decide(Steps.AtApproach{lined_up, _}), Steps.Approach{}) : Bool}
+  raw_approach_ends0(lined_up)
+
+def Laws.raw_approach_ends_at_its_limit(fore_a, side_a, yaw_a, fore_b, side_b, yaw_b, ticks, e):
+  raw_approach_ends(Bool.and(Bool.and(U32.is_lt(fore_a, 1200), Bool.and(U32.is_lt(side_a, 800), U32.is_lt(yaw_a, 1200))), Bool.and(U32.is_lt(fore_b, 1200), Bool.and(U32.is_lt(side_b, 800), U32.is_lt(yaw_b, 1200)))), U32.is_ge(ticks, 2250), e)
+
+def raw_ready_ends0(hands_low: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtReady{True{}, hands_low, True{}}), Steps.Prepare{}) : Bool}:
+  match hands_low:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def raw_ready_ends(turned: Bool, hands_low: Bool, late: Bool, e1: {True{} == turned : Bool}, e2: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtReady{turned, hands_low, late}), Steps.Prepare{}) : Bool}:
+  %e1 : {False{} == Steps.goes_to(Steps.decide(Steps.AtReady{_, hands_low, late}), Steps.Prepare{}) : Bool}
+  %e2 : {False{} == Steps.goes_to(Steps.decide(Steps.AtReady{True{}, hands_low, _}), Steps.Prepare{}) : Bool}
+  raw_ready_ends0(hands_low)
+
+def Laws.raw_ready_ends_at_its_limit(hands, ticks, e1, e2):
+  raw_ready_ends(U32.is_ge(ticks, 70), U32.is_lt(hands, 200), U32.is_ge(ticks, 200), e1, e2)
+
+def raw_reach_ends0(in_place: Bool, off_line: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtReach{in_place, True{}, off_line}), Steps.Reach{}) : Bool}:
+  match in_place off_line:
+    case False{} False{}:
+      {==}
+    case False{} True{}:
+      {==}
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      {==}
+
+def raw_reach_ends(in_place: Bool, late: Bool, off_line: Bool, e: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtReach{in_place, late, off_line}), Steps.Reach{}) : Bool}:
+  %e : {False{} == Steps.goes_to(Steps.decide(Steps.AtReach{in_place, _, off_line}), Steps.Reach{}) : Bool}
+  raw_reach_ends0(in_place, off_line)
+
+def Laws.raw_reach_ends_at_its_limit(fore_a, side_a, yaw_a, off_a, fore_b, side_b, yaw_b, off_b, ticks, e):
+  raw_reach_ends(Bool.and(Bool.and(U32.is_lt(fore_a, 400), Bool.and(U32.is_lt(side_a, 200), U32.is_lt(yaw_a, 500))), Bool.and(U32.is_lt(fore_b, 400), Bool.and(U32.is_lt(side_b, 200), U32.is_lt(yaw_b, 500)))), U32.is_ge(ticks, 701), Bool.or(U32.is_gt(off_a, 500), U32.is_gt(off_b, 500)), e)
+
+def raw_seat_ends0(seated: Bool, hands_off: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtSeat{seated, True{}, hands_off}), Steps.Seat{}) : Bool}:
+  match seated hands_off:
+    case False{} False{}:
+      {==}
+    case False{} True{}:
+      {==}
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      {==}
+
+def raw_seat_ends(seated: Bool, late: Bool, hands_off: Bool, e: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtSeat{seated, late, hands_off}), Steps.Seat{}) : Bool}:
+  %e : {False{} == Steps.goes_to(Steps.decide(Steps.AtSeat{seated, _, hands_off}), Steps.Seat{}) : Bool}
+  raw_seat_ends0(seated, hands_off)
+
+def Laws.raw_seat_ends_at_its_limit(hands, far, side_a, yaw_a, side_b, yaw_b, ticks, e):
+  raw_seat_ends(Bool.and(U32.is_lt(hands, 120), Bool.and(Bool.and(U32.is_lt(side_a, 120), U32.is_lt(yaw_a, 2500)), Bool.and(Bool.and(U32.is_lt(side_b, 120), U32.is_lt(yaw_b, 2500)), U32.is_ge(ticks, 25)))), U32.is_ge(ticks, 351), U32.is_gt(far, 350), e)
+
+def raw_lift_ends0(clear: Bool, level: Bool, even: Bool, steady: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtLift{clear, level, even, steady, True{}}), Steps.Lift{}) : Bool}:
+  match clear level even steady:
+    case False{} _ _ _:
+      {==}
+    case True{} False{} _ _:
+      {==}
+    case True{} True{} False{} _:
+      {==}
+    case True{} True{} True{} False{}:
+      {==}
+    case True{} True{} True{} True{}:
+      {==}
+
+def raw_lift_ends(clear: Bool, level: Bool, even: Bool, steady: Bool, late: Bool, e: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtLift{clear, level, even, steady, late}), Steps.Lift{}) : Bool}:
+  %e : {False{} == Steps.goes_to(Steps.decide(Steps.AtLift{clear, level, even, steady, _}), Steps.Lift{}) : Bool}
+  raw_lift_ends0(clear, level, even, steady)
+
+def Laws.raw_lift_ends_at_its_limit(clear, tilt, roll, share_a, share_b, hold, ticks, e):
+  raw_lift_ends(U32.is_gt(clear, 380), Bool.and(U32.is_lt(tilt, 1500), U32.is_lt(roll, 2000)), Bool.and(U32.is_lt(share_a, 800), U32.is_lt(share_b, 800)), U32.is_ge(hold, 30), U32.is_ge(ticks, 501), e)
+
+def raw_carry_ends0(at_rack: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtCarry{at_rack, True{}}), Steps.Carry{}) : Bool}:
+  match at_rack:
+    case False{}:
+      {==}
+    case True{}:
+      {==}
+
+def raw_carry_ends(at_rack: Bool, late: Bool, e: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtCarry{at_rack, late}), Steps.Carry{}) : Bool}:
+  %e : {False{} == Steps.goes_to(Steps.decide(Steps.AtCarry{at_rack, _}), Steps.Carry{}) : Bool}
+  raw_carry_ends0(at_rack)
+
+def Laws.raw_carry_ends_at_its_limit(left, bar, ticks, e):
+  raw_carry_ends(Bool.and(U32.is_le(left, 1), Bool.and(U32.is_lt(bar, 300), U32.is_ge(ticks, 100))), U32.is_ge(ticks, 3000), e)
+
+def raw_retreat_ends0(back: Bool, on_rack: Bool) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtRetreat{back, True{}, on_rack}), Steps.Retreat{}) : Bool}:
+  match back on_rack:
+    case False{} False{}:
+      {==}
+    case False{} True{}:
+      {==}
+    case True{} False{}:
+      {==}
+    case True{} True{}:
+      {==}
+
+def raw_retreat_ends(back: Bool, late: Bool, on_rack: Bool, e: {True{} == late : Bool}) -> {False{} == Steps.goes_to(Steps.decide(Steps.AtRetreat{back, late, on_rack}), Steps.Retreat{}) : Bool}:
+  %e : {False{} == Steps.goes_to(Steps.decide(Steps.AtRetreat{back, _, on_rack}), Steps.Retreat{}) : Bool}
+  raw_retreat_ends0(back, on_rack)
+
+def Laws.raw_retreat_ends_at_its_limit(ahead_a, ahead_b, over, bar, ticks, e):
+  raw_retreat_ends(Bool.and(Bool.and(U32.is_lt(ahead_a, 800), U32.is_lt(ahead_b, 800)), U32.is_ge(ticks, 115)), U32.is_ge(ticks, 351), Bool.and(U32.is_gt(over, 0), U32.is_lt(bar, 900)), e)
 
 # ==== END raw proofs ====
 

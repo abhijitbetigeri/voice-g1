@@ -324,8 +324,8 @@
   </figure>
 
   <p>The voice agent is a system prompt and eight tools: walk, stop, fall, get up, call robot, carry beam, status and reset scene. The simulation is two G1s running the walking policy that ships with Newton, under MuJoCo's C engine on a CPU, in real time. The page draws the streamed poses with three.js.</p>
-  <p>Between them sits the command gate: a 7 &times; 7 table written in <a href="https://github.com/bendlang/bend">Bend</a> that decides whether a robot in its current mode may take a command. Fourteen laws are stated about it and proven for every mode and every command. Three of them: a robot on the ground is never told to walk; a downed robot can always be told to get up; a robot holding the load cannot be interrupted by any command except the radio. When a command is refused, the agent says why and offers the fix. Those fourteen cover one spoken command. A second table holds both robots' modes and decides every change of mode; deciding that a robot has fallen is still ordinary Python.</p>
-  <p>A third table decides what happens next at each step of the carry. 164 laws are proven in all. <a href="#proven">What is proven</a>, below, says what they guarantee and what they do not.</p>
+  <p>Between them sits the command gate: a 7 &times; 7 table written in <a href="https://github.com/bendlang/bend">Bend</a> that decides whether a robot in its current mode may take a command. Fifteen laws are stated about it and proven for every mode and every command. Three of them: a robot on the ground is never told to walk; a downed robot can always be told to get up; a robot holding the load cannot be interrupted by any command except the radio. When a command is refused, the agent says why and offers the fix. Those fifteen cover one spoken command. A second table holds both robots' modes and decides every change of mode; deciding that a robot has fallen is still ordinary Python.</p>
+  <p>A third table decides what happens next at each step of the carry. 172 laws are proven in all. <a href="#proven">What is proven</a>, below, says what they guarantee and what they do not.</p>
   <p>Since the video was recorded, the walk tool has gained a direction. &ldquo;Walk backwards&rdquo; is a walk in reverse, facing the same way, at 0.2 to 0.3 m/s and for at most 3 m. &ldquo;Go back&rdquo; turns the robot around on the spot and walks it the other way at up to 0.5 m/s. Either begins by standing for a second. The limits come from measurements of the same walking policy, which was never trained to do either: at these speeds it did not fall in the measured runs, on snow or on the ice, and faster it did. Both are still the gate's walk, so no proven table changed. Where a robot may go backward is ordinary Python, and between the two racks it is refused.</p>
 </section>
 
@@ -374,19 +374,19 @@
 
 <section class="col" aria-labelledby="proven">
   <h2 id="proven">What is proven</h2>
-  <p>Three decision tables are written in Bend. 164 laws are proven about them, and the proofs were rechecked by a small kernel that is itself proven in Lean.</p>
+  <p>Three decision tables are written in Bend. 172 laws are proven about them, and the proofs were rechecked by a small kernel that is itself proven in Lean.</p>
   <dl class="ledger">
     <div>
-      <dt>Command gate <span class="tag real">14 laws</span></dt>
-      <dd>May a robot in this mode take this command? A robot on the ground is never told to walk, and can always be told to get up.</dd>
+      <dt>Command gate <span class="tag real">15 laws</span></dt>
+      <dd>May a robot in this mode take this command? A robot on the ground is never told to walk, and can always be told to get up. A robot on its feet stops when told to.</dd>
     </div>
     <div>
       <dt>Mode machine <span class="tag real">42 laws</span></dt>
       <dd>Every change of mode, for both robots at once. Over any sequence of events, Alpha is carrying if and only if Bravo is, a downed robot leaves that mode only by getting up, and a refused command changes nothing.</dd>
     </div>
     <div>
-      <dt>Carry steps <span class="tag real">86 laws</span></dt>
-      <dd>What each of the carry's ten steps does next. Python passes whole-number readings; the table, 3,463 rows on readings, compares them with its 59 thresholds, on the proven side. The robots move off only after the lift check passes, the hands open only on a bar that is down on the far rack, and every carry ends with the grips released.</dd>
+      <dt>Carry steps <span class="tag real">93 laws</span></dt>
+      <dd>What each of the carry's ten steps does next. Python passes whole-number readings; the table, 3,463 rows on readings, compares them with its 59 thresholds, on the proven side. The robots move off only after the lift check passes, the hands open only on a bar that is down on the far rack, every carry ends with the grips released, and no step outlasts its time limit.</dd>
     </div>
     <div>
       <dt>Runtime monitor <span class="tag real">22 laws</span></dt>

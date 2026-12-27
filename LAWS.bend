@@ -61,6 +61,12 @@ law on_feet_walks:
   for e: {True{} == Gate.on_its_feet(m) : Bool}
   {Gate.decide(m, Gate.Walk{}) == Gate.Allowed{Gate.Walking{}} : Gate.Verdict}
 
+# LAW: a robot on its feet stops when told to: it stands idle.
+law on_feet_stops:
+  for m: Gate.Mode
+  for e: {True{} == Gate.on_its_feet(m) : Bool}
+  {Gate.decide(m, Gate.Stop{}) == Gate.Allowed{Gate.Idle{}} : Gate.Verdict}
+
 # LAW: a robot on its feet falls when told to.
 law on_feet_falls:
   for m: Gate.Mode
@@ -1396,6 +1402,99 @@ law raw_lower_lets_go_of_a_bar_resting_on_the_rack:
   for e1: {True{} == Steps.lower_check(up, load, bar, roll) : Bool}
   for e2: {True{} == U32.is_ge(rest, 16) : Bool}
   {Steps.decide_raw(Steps.InLower{up, load, bar, roll, rest, ticks}) == Steps.Go{Steps.LetGo{}, Steps.Same{}} : Steps.Verdict}
+
+# ---- every time limit binds
+#
+# Added 2026-12-26 with the person's word. The "only late" laws above say that a limit does
+# not strike early. These say that it strikes: from the limit's own tick on, whatever else
+# was read, the verdict does not keep the pair in the step. With the laws that say where a
+# step may go, that leaves going on, calling the carry off or, in Retreat, finishing. Before
+# them a limit could be moved later and no law objected. Lower has its own law for this,
+# raw_lower_off_the_rack_ends_as_not_set_down; Grip and LetGo go by their clocks alone.
+# What they do not say: that the host counts the ticks correctly.
+
+# LAW: the approach is over by its 2250th tick (45 s): lined up, the pair goes on; not
+# lined up, the carry is called off.
+law raw_approach_ends_at_its_limit:
+  for +fore_a: U32
+  for +side_a: U32
+  for +yaw_a: U32
+  for +fore_b: U32
+  for +side_b: U32
+  for +yaw_b: U32
+  for +ticks: U32
+  for e: {True{} == U32.is_ge(ticks, 2250) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InApproach{fore_a, side_a, yaw_a, fore_b, side_b, yaw_b, ticks}), Steps.Approach{}) : Bool}
+
+# LAW: Ready is over by its 200th tick (4 s), hands in place or not. The first premise is
+# the 1.4 s the palms need to turn; it holds on every tick from the 70th on.
+law raw_ready_ends_at_its_limit:
+  for +hands: U32
+  for +ticks: U32
+  for e1: {True{} == U32.is_ge(ticks, 70) : Bool}
+  for e2: {True{} == U32.is_ge(ticks, 200) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InReady{hands, ticks}), Steps.Prepare{}) : Bool}
+
+# LAW: stepping in is over by its 701st tick (14 s): on line, the pair goes on; off line,
+# the carry is called off.
+law raw_reach_ends_at_its_limit:
+  for +fore_a: U32
+  for +side_a: U32
+  for +yaw_a: U32
+  for +off_a: U32
+  for +fore_b: U32
+  for +side_b: U32
+  for +yaw_b: U32
+  for +off_b: U32
+  for +ticks: U32
+  for e: {True{} == U32.is_ge(ticks, 701) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InReach{fore_a, side_a, yaw_a, off_a, fore_b, side_b, yaw_b, off_b, ticks}), Steps.Reach{}) : Bool}
+
+# LAW: seating the hands is over by its 351st tick (7 s): with no hand off the bar the pair
+# goes on; with one off it, the carry is called off.
+law raw_seat_ends_at_its_limit:
+  for +hands: U32
+  for +far: U32
+  for +side_a: U32
+  for +yaw_a: U32
+  for +side_b: U32
+  for +yaw_b: U32
+  for +ticks: U32
+  for e: {True{} == U32.is_ge(ticks, 351) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InSeat{hands, far, side_a, yaw_a, side_b, yaw_b, ticks}), Steps.Seat{}) : Bool}
+
+# LAW: the lift is over by its 501st tick (10 s): the check passes and the pair moves off,
+# or the carry is called off.
+law raw_lift_ends_at_its_limit:
+  for +clear: U32
+  for +tilt: U32
+  for +roll: U32
+  for +share_a: U32
+  for +share_b: U32
+  for +hold: U32
+  for +ticks: U32
+  for e: {True{} == U32.is_ge(ticks, 501) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InLift{clear, tilt, roll, share_a, share_b, hold, ticks}), Steps.Lift{}) : Bool}
+
+# LAW: the walk with the bar is over by its 3000th tick (60 s): at the far rack the set-down
+# starts; anywhere else the carry is called off.
+law raw_carry_ends_at_its_limit:
+  for +left: U32
+  for +bar: U32
+  for +ticks: U32
+  for e: {True{} == U32.is_ge(ticks, 3000) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InCarry{left, bar, ticks}), Steps.Carry{}) : Bool}
+
+# LAW: stepping back is over by its 351st tick (7 s): with the bar on the far rack the carry
+# is finished; with it anywhere else, the carry is called off.
+law raw_retreat_ends_at_its_limit:
+  for +ahead_a: U32
+  for +ahead_b: U32
+  for +over: U32
+  for +bar: U32
+  for +ticks: U32
+  for e: {True{} == U32.is_ge(ticks, 351) : Bool}
+  {False{} == Steps.goes_to(Steps.decide_raw(Steps.InRetreat{ahead_a, ahead_b, over, bar, ticks}), Steps.Retreat{}) : Bool}
 
 # ==== END raw laws ====
 

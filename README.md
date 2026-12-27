@@ -51,7 +51,7 @@ Requirements:
                                                            │
    every spoken command ◄──────────────────────────────────┤
      sim/gate.py: may a robot in this mode take it,        │    PROVEN TABLE 1: gate/gate.bend
-     and if not, why not?                                  │    7 x 7 rows, 14 laws
+     and if not, why not?                                  │    7 x 7 rows, 15 laws
                                                            │
    every change of mode, for one robot or both ◄───────────┤
      sim/fleet.py: world.py says what happened (a command, │    PROVEN TABLE 2: gate/fleet.bend
@@ -62,11 +62,11 @@ Requirements:
         (sim/monitor.py reads the monitor's quantities)
      2. sim/steps.py finds the row: the guard first             PROVEN TABLE 3: carry/steps.bend
         (watch + runtime monitor), then the step's question     102 rows on yes/no facts, 34 laws
-        Bend made the threshold comparisons                     3,463 rows on readings, 74 laws
+        Bend made the threshold comparisons                     3,463 rows on readings, 81 laws
      3. Python carries out the answer                           not proven: grips, arms, walking
 
  Checked away from this machine, with cloud/job.sh (Hugging Face CPU jobs):
-   LAWS.bend + PROOF.bend   164 laws about the three tables, proven in Bend and rechecked by Bend's Lean-proven kernel
+   LAWS.bend + PROOF.bend   172 laws about the three tables, proven in Bend and rechecked by Bend's Lean-proven kernel
    lean/                    85 Lean theorems and 4 envelope corollaries about a model of the carry's arithmetic
    the tie to the code      sim/carry_math.py is that arithmetic; Lean's 52 constants are generated from the Python;
                             4,187 inputs run through Lean and Python; 59 thresholds checked equal in Bend and Python,
@@ -77,11 +77,11 @@ Requirements:
 - **Simulation.** Two G1s run the walking policy that ships with Newton, under MuJoCo's C engine on CPU, in real time. Snow has friction 0.4 and the ice 0.2. `sim/g1sim.py` builds the scene (robots, ice, the cargo beam and its two racks) on top of the physics modules in `sim/vendor/`, which come from `himalaya-hack/newton_track`. `sim/world.py` turns commands into behaviour, and `sim/carry.py` is the two-robot carry.
 - **Voice.** `setup_agent.py` defines the agent: a system prompt and eight client tools, with eager turn-taking and background-voice filtering. The browser opens the conversation with a signed URL from the server, so the API key never reaches the page. Tool calls arrive in the browser, go to the server over the WebSocket, and the server's answer goes back to the agent as the tool result. Simulation events ("Alpha is down") are pushed to the agent as context.
 - **Bravo's voice.** Bravo's three radio lines are text-to-speech in a second voice, fetched from the server and played through a band-pass filter.
-- **Command gate (proven table 1).** Whether a robot may take a command in its current mode, and the reason when it may not, is decided by `gate/gate.bend`, a 7 x 7 table. `LAWS.bend` states fourteen rules about it and `PROOF.bend` proves them. `sim/gate.py` loads the table at startup.
+- **Command gate (proven table 1).** Whether a robot may take a command in its current mode, and the reason when it may not, is decided by `gate/gate.bend`, a 7 x 7 table. `LAWS.bend` states fifteen rules about it and `PROOF.bend` proves them. `sim/gate.py` loads the table at startup.
 - **Mode machine (proven table 2).** `gate/fleet.bend` holds both robots' modes as one state and is everything that changes a mode: what a command does to the pair (a call makes the other robot come, a carry starts for both) and what a reported physics event does (a robot topples, a fall settles, a get-up finishes, a called robot arrives, a walk ends, the carry ends). Whether a command is allowed is still table 1; the machine uses its verdicts and does not repeat them. `sim/fleet.py` runs `bend gate/fleet.bend` once at startup and keeps what it prints: 100 states by 32 happenings, 3,200 rows. `sim/world.py` keeps one state, says what happened ("alpha walk", "bravo landed", "carry_over") and takes the state it is given. It writes no mode itself. 42 laws.
 - **Carry steps (proven table 3).** The carry is ten steps: approach, ready, reach, seat, grip, lift, carry, lower, let_go, retreat. `carry/steps.bend` decides which comes next, in two layers.
   - The step table answers from yes/no facts: 102 rows (8 for the watch, 94 for the ten steps), 34 laws. It is unchanged, and the simulator no longer asks it directly.
-  - The raw layer on top makes the facts. Python passes what it measured as whole numbers (tenths of a millimetre, millidegrees, millinewtons, ticks) and Bend compares them with the thresholds, which are written once, there. Between two neighbouring thresholds the answer cannot change, so Bend prints one row per cell: 3,463 rows, 74 laws. This is what the carry asks. (It was 3,403 rows and 68 laws before the set-down's reading gained the bar's distance from the far rack and its roll.)
+  - The raw layer on top makes the facts. Python passes what it measured as whole numbers (tenths of a millimetre, millidegrees, millinewtons, ticks) and Bend compares them with the thresholds, which are written once, there. Between two neighbouring thresholds the answer cannot change, so Bend prints one row per cell: 3,463 rows, 81 laws. This is what the carry asks. (It was 3,403 rows and 68 laws before the set-down's reading gained the bar's distance from the far rack and its roll.)
   - `sim/steps.py` runs `bend carry/steps.bend all` once at startup and keeps both tables. Every tick `sim/carry.py` asks the guard before it commands anything, and the step's own question after, and takes every transition from the answer.
 - **Runtime monitor.** The guard is the watch (a robot is down, or a carrier leans more than 22 degrees while the grips hold the bar) and, while the grips hold the bar in lift, carry or lower, an envelope of measured limits: each robot's lean, the worst hand's distance from the bar's centre line, the bar's tilt, the robots' pitch rate and standing-foot slip, and in the carry step only the bar's roll. `sim/monitor.py` measures them; the limits and the decision are in `carry/steps.bend` (the `mon_` laws). A reading over its limit calls the carry off with the grips released, and the answer names which limit broke. The limits come from 312 carries measured on 2026-12-12: each is 1.25 times the largest value seen in that step in the 308 that delivered, rounded up to two digits. For lean that is 9.9, 15 and 5.2 degrees in lift, carry and lower, tighter than the 22 degree release, which stays. (The first limits, from the 237 delivered carries of 2026-12-06 on the old carry, were 12, 14 and 11 degrees; the table of old and new is under [Tests](#tests).) The monitor lets go earlier. It does not make a carry succeed.
 - **Failing closed.** Each table is loaded whole or not at all. If Bend is missing, fails, or prints anything but exactly the expected rows: with no gate table every command is refused; with no mode table every command is refused and a physics report puts the robot it is about into `down`; with no step tables a carry is refused before it starts. If the step tables are lost during a carry, or a question is asked with a wrong name, a missing or extra reading, or a value that is not a whole number from 0 to 4294967295, the answer is "abort" and the carry is called off with the grips released.
@@ -130,13 +130,13 @@ Requirements:
 
 ## What is proven
 
-`LAWS.bend` states 164 laws and `PROOF.bend` holds 164 proofs, one per law. `bend PROOF.bend` checks them all and prints `ALL PROOFS CHECK`. (158 before this round: six laws about the set-down were added.)
+`LAWS.bend` states 172 laws and `PROOF.bend` holds 172 proofs, one per law. `bend PROOF.bend` checks them all and prints `ALL PROOFS CHECK`. (158 before 2026-12-06, when six laws about the set-down were added. 164 until 2026-12-26, when eight more were: a robot on its feet stops when told to, and seven time limits of the carry now bind. The code already did both; no law said so.)
 
 | Table | Source | Laws | Where in `LAWS.bend` |
 |---|---|---|---|
-| Command gate | `gate/gate.bend` | 14 | the top of the file |
+| Command gate | `gate/gate.bend` | 15 | the top of the file |
 | Carry steps, on yes/no facts | `carry/steps.bend` | 34 | after `the steps of the two-robot carry` |
-| Carry steps, raw layer and monitor | `carry/steps.bend` | 74 (52 `raw_`, 22 `mon_`) | between `# ==== BEGIN raw laws ====` and `# ==== END raw laws ====` |
+| Carry steps, raw layer and monitor | `carry/steps.bend` | 81 (59 `raw_`, 22 `mon_`) | between `# ==== BEGIN raw laws ====` and `# ==== END raw laws ====` |
 | Mode machine | `gate/fleet.bend` | 42 (`fleet_`) | between `# ==== BEGIN fleet laws ====` and `# ==== END fleet laws ====` |
 
 ### Laws of the command gate
@@ -157,6 +157,7 @@ Proven for every mode and command:
 12. A robot on the ground is never put into a carry.
 13. A robot holding the load cannot be interrupted by any command except the radio. (Assumption to confirm: "stop" does not halt a carry in progress.)
 14. A robot on its feet joins the carry when told to.
+15. A robot on its feet stops when told to: it stands idle.
 
 The gate's laws are about one spoken command and one robot. What a command does to the pair, and what physics does to a robot's mode, is the mode machine.
 
@@ -200,7 +201,7 @@ Behaviour written down as found (10 laws): what the carry code did beyond the ru
 
 The same rules restated on what is measured, in physical units. Every reading is any whole number from 0 to 4294967295. That Python measures and rounds correctly is outside these laws.
 
-The steps on readings (52 laws, `raw_`):
+The steps on readings (59 laws, `raw_`):
 
 - **The lift, in numbers.** If lift's answer is to go on to carry, then on that tick the bar was more than 38.0 mm up, tilted less than 1.5 degrees, rolled less than 2 degrees, each robot's share was less than 8 % from one half, and the check had held for 30 ticks or more (`raw_lift_moves_off_only_within_limits`). Four more laws say each of those alone keeps the bar on the rack, and one that the check Python counts into the hold is exactly those tests (`raw_lift_check_is_the_three_tests`).
 - **The watch, in degrees.** With a grip engaged and either carrier leaning more than 22 degrees, the carry is called off (`raw_tipping_carrier_lets_go`); a robot on the ground ends it whatever else was read (`raw_fallen_robot_ends_the_carry`).
@@ -209,6 +210,7 @@ The steps on readings (52 laws, `raw_`):
 - **Seven existing set-down laws were amended for it,** each marked `# AMENDED 2026-12-06` in `LAWS.bend` with what changed: `raw_lower_holds_a_bar_that_is_up`, `raw_lower_holds_a_loaded_bar`, `raw_lower_holds_until_settled`, `raw_lower_gives_up_only_late`, `raw_lower_lets_go_only_within_limits`, `raw_lower_advances`, `raw_lower_check_is_the_two_tests`. Each is now stated over the two new readings as well, and the three that say when the bar is let go have the two new conditions in them. The note above them in `LAWS.bend` gives the rule as the person's own ("refuse to let go when the bar is not on the rack"). It is still an edit to existing laws, and is said here so that it is not missed. The person accepted the seven amendments on 2026-12-13.
 - **Seat and reach.** With a hand more than 35.0 mm from the bar's centre line, seat never goes on to grip; with a robot more than 50.0 mm off its lane, reach never goes on to seat (`raw_seat_never_grips_with_a_hand_off_the_bar`, `raw_reach_never_goes_on_off_line`).
 - **Every other step** has its "goes on only within limits" law, its liveness law and, where it has one, its "gives up only late" law, each with the limit in millimetres and ticks.
+- **Every time limit binds (7 laws, `raw_..._ends_at_its_limit`).** The "only late" laws say a limit does not strike early; these say it strikes. From the limit's own tick on, approach, ready, reach, seat, lift, carry and retreat are left, whatever else was read: the pair goes on, the carry is finished, or it is called off. Without them a limit could be moved later and no law objected. Lower already had such a law.
 - **The raw layer adds no decision of its own.** The decision on readings is the proven decision on the facts those readings give (`raw_decides_on_the_facts`), so the 34 laws above carry over; steps still go forward one at a time, only grip engages and only let_go releases, whatever was read.
 
 The monitor (22 laws, `mon_`):
@@ -219,7 +221,7 @@ The monitor (22 laws, `mon_`):
 - In such a step, with a grip engaged, each quantity over its limit ends the carry (6 laws), and the answer names the first one that broke (6 laws).
 - A robot on the ground comes first, then tipping past 22 degrees, then the envelope. With no grip engaged the monitor is silent. With everything inside the envelope the step goes on (`mon_inside_the_envelope_goes_on`).
 
-Every law of the 34, the 74 and the 42 was broken on purpose once and seen to fail. A wrong copy is checked from a scratch directory, never the repo's own files: `DIRS` and `BREAKS` in `cloud/bend_check.sh` are how, and `cloud/raw_break.sh` breaks each of the 74 in turn (on the current laws all 74 pass unbroken and fail broken).
+Every law of the 34, the 81 and the 42 was broken on purpose once and seen to fail. A wrong copy is checked from a scratch directory, never the repo's own files: `DIRS` and `BREAKS` in `cloud/bend_check.sh` are how, and `cloud/raw_break.sh` breaks each of the 81 in turn (on the current laws all 81 pass unbroken and fail broken).
 
 ### Open assumptions
 
@@ -260,7 +262,7 @@ The mode machine:
 
 ### Bend's verdict
 
-`bend PROOF.bend --verdict` rechecks the proofs with a small kernel that is itself proven in Lean (it needs Lean 4.34.0). Run in the cloud on all 164 laws it printed `ALL PROOFS CHECK` and exited 0:
+`bend PROOF.bend --verdict` rechecks the proofs with a small kernel that is itself proven in Lean (it needs Lean 4.34.0). Run in the cloud on all 172 laws it printed `ALL PROOFS CHECK` and exited 0:
 
 ```bash
 FLAVOR=cpu-upgrade TIMEOUT=30m cloud/job.sh cloud/bend_verdict.sh gate carry LAWS.bend PROOF.bend
@@ -270,7 +272,7 @@ The limit of that evidence: the output is that one line. The deliberately broken
 
 ### What a green check means here
 
-It means: the Bend functions satisfy all 164 statements for every input, and the laws about sequences hold for every finite sequence (`carry_always_ends_released` over ticks, `fleet_carrying_is_joint` over happenings). The robots obey the tables those functions print, loaded whole or not at all. Tests check each loader against Bend: `tests/test_steps.py` and `tests/test_fleet.py` row by row, `tests/test_raw.py` on both sides of every threshold. `tools/check_thresholds.py` fails the proof check if Bend and Python disagree on any of 59 thresholds, or Lean on the 11 of them it also states.
+It means: the Bend functions satisfy all 172 statements for every input, and the laws about sequences hold for every finite sequence (`carry_always_ends_released` over ticks, `fleet_carrying_is_joint` over happenings). The robots obey the tables those functions print, loaded whole or not at all. Tests check each loader against Bend: `tests/test_steps.py` and `tests/test_fleet.py` row by row, `tests/test_raw.py` on both sides of every threshold. `tools/check_thresholds.py` fails the proof check if Bend and Python disagree on any of 59 thresholds, or Lean on the 11 of them it also states.
 
 It does not mean anything about what is still unproven:
 
@@ -412,7 +414,7 @@ Helper scripts added with the three carry fixes. Each one's header has the comma
 - `cloud/setdown.sh` with `tests/trace_setdown.py`: the set-down tracer.
 - `cloud/gen_constants.sh`: regenerates the Lean constants in the cloud, so that no Python has to run locally for it.
 
-A passing proof check ends with `ALL PROOFS CHECK`, 164 laws and 164 proofs, a gate table of 49 rows, a step table of 102, a raw table of 3,463 and a mode table of 3,200. A passing Lean check ends with `--- PASS`.
+A passing proof check ends with `ALL PROOFS CHECK`, 172 laws and 172 proofs, a gate table of 49 rows, a step table of 102, a raw table of 3,463 and a mode table of 3,200. A passing Lean check ends with `--- PASS`.
 
 ### How reliable the carry is
 

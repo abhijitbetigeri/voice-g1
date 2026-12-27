@@ -2,7 +2,7 @@
 # Runs inside a cloud job (see cloud/job.sh): break every law of the raw layer on purpose.
 #   cloud/job.sh cloud/raw_break.sh gate carry LAWS.bend PROOF.bend
 #
-# A law that cannot fail protects nothing. For each of the 74 laws between the "raw laws"
+# A law that cannot fail protects nothing. For each of the 81 laws between the "raw laws"
 # markers of LAWS.bend this makes a scratch copy of the Bend files, changes carry/steps.bend
 # in one place so that the law should no longer hold (a threshold moved, a comparison or a
 # test dropped, a monitored quantity dropped, two names swapped), and checks the copy.
@@ -98,6 +98,14 @@ BREAKS = [
     ("raw_let_go_steps_back", "L: threshold moved: LETGO_AWAY 75 -> 200", const("LETGO_AWAY", 75, 200)),
     ("raw_retreat_finishes_only_on_the_rack", "threshold moved: RETREAT_BAR 900 -> 3000", const("RETREAT_BAR", 900, 3000)),
     ("raw_retreat_finishes", "L: threshold moved: RETREAT_AHEAD 800 -> 100", const("RETREAT_AHEAD", 800, 100)),
+    # every time limit binds: each limit moved one tick later
+    ("raw_approach_ends_at_its_limit", "threshold moved: APPROACH_LATE 2250 -> 2251 (one tick late)", const("APPROACH_LATE", 2250, 2251)),
+    ("raw_ready_ends_at_its_limit", "threshold moved: READY_LATE 200 -> 201 (one tick late)", const("READY_LATE", 200, 201)),
+    ("raw_reach_ends_at_its_limit", "threshold moved: REACH_LATE 701 -> 702 (one tick late)", const("REACH_LATE", 701, 702)),
+    ("raw_seat_ends_at_its_limit", "threshold moved: SEAT_LATE 351 -> 352 (one tick late)", const("SEAT_LATE", 351, 352)),
+    ("raw_lift_ends_at_its_limit", "threshold moved: LIFT_LATE 501 -> 502 (one tick late)", const("LIFT_LATE", 501, 502)),
+    ("raw_carry_ends_at_its_limit", "threshold moved: CARRY_LATE 3000 -> 3001 (one tick late)", const("CARRY_LATE", 3000, 3001)),
+    ("raw_retreat_ends_at_its_limit", "threshold moved: RETREAT_LATE 351 -> 352 (one tick late)", const("RETREAT_LATE", 351, 352)),
     ("raw_decides_on_the_facts", "the decision on readings skips the facts' test: always 'next'", [("def decide_raw(r: Reading) -> Verdict:\n  decide(facts_of(r))\n", "def decide_raw(r: Reading) -> Verdict:\n  settle(Next{}, step_of(facts_of(r)))\n", 1)]),
     ("raw_reading_keeps_its_step", "a let-go reading is answered with the grip step's facts", LETGO_AS_GRIP),
     ("raw_steps_go_forward_one_at_a_time", "a let-go reading is answered with the grip step's facts (it would go back to lift)", LETGO_AS_GRIP),
