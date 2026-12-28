@@ -1,0 +1,20 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use Bool, List, [], false, refl, true, ◌∷◌, ◌≡◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.steps.crate.needs use run-returns-clause-carry_always_ends_released-goal
+from Rattle.steps.specs use grips_ok, tick
+from Rattle.steps.specs use run as run_of
+from Rattle.steps.types use Seen, State
+
+-- One tick keeps the grips where they should be: engaged in lift, carry, lower and let go at most.
+pub tick_keeps_grips_ok : (st : State) (k : Seen) → grips_ok st ≡ true → grips_ok (tick st k) ≡ true
+tick_keeps_grips_ok st k ok = grind_qf
+
+-- And so does any number of them, by induction on the list.
+pub run_keeps_grips_ok : (ks : List Seen) (st : State) → grips_ok st ≡ true → grips_ok (run_of ks st) ≡ true
+run_keeps_grips_ok [] _ ok = ok
+run_keeps_grips_ok (k ∷ rest) st ok = run_keeps_grips_ok rest (tick st k) (tick_keeps_grips_ok st k ok)
+
+pub ruleset default_tactic = (auto, run_keeps_grips_ok)

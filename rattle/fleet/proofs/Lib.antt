@@ -1,0 +1,19 @@
+from RattleGenerated.Prelude use ThisTarget
+mod proofs ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use List, [], ◌∷◌, ◌≡◌
+from Rattle.core.specs.Lemmas.Auto use auto
+from Rattle.fleet.specs use is_carrying, mode, step
+from Rattle.fleet.specs use run as run_of
+from Rattle.fleet.types use Both, Happening
+
+-- Whatever happens next, both robots are carrying or neither is.
+pub step_keeps_carrying_joint : (s : Both) (h : Happening) → is_carrying (mode s.alpha) ≡ is_carrying (mode s.bravo) → is_carrying (mode (step s h).alpha) ≡ is_carrying (mode (step s h).bravo)
+step_keeps_carrying_joint s h joint = grind_qf
+
+-- And so after any sequence, by induction on the list.
+pub run_keeps_carrying_joint : (hs : List Happening) (s : Both) → is_carrying (mode s.alpha) ≡ is_carrying (mode s.bravo) → is_carrying (mode (run_of hs s).alpha) ≡ is_carrying (mode (run_of hs s).bravo)
+run_keeps_carrying_joint [] _ joint = joint
+run_keeps_carrying_joint (h ∷ rest) s joint = run_keeps_carrying_joint rest (step s h) (step_keeps_carrying_joint s h joint)
+
+pub ruleset default_tactic = (auto, run_keeps_carrying_joint)

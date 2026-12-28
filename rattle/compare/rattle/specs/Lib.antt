@@ -1,0 +1,28 @@
+-- The words the 15 laws are stated with. The same helpers as in gate/gate.bend.
+from std.Bool use Bool, false, true
+from Rattle.gate.types use
+    Action, Allowed, Call, Carry, Carrying, Come, Coming, Down, Fall, Falling, GetUp, GettingUp, Idle, Mode, Refused, Stop,
+    Verdict, Walk, Walking
+
+abbrev pub allowed : Verdict → Bool
+allowed (Allowed _) = true
+allowed (Refused _) = false
+
+-- The mode a robot is in after the verdict: the new one if allowed, the old one if refused.
+abbrev pub next_of : Mode → Verdict → Mode
+next_of _ (Allowed next) = next
+next_of here (Refused _) = here
+
+abbrev pub on_its_feet : Mode → Bool
+on_its_feet Idle = true
+on_its_feet Walking = true
+on_its_feet Coming = true
+on_its_feet _ = false
+
+abbrev pub is_get_up : Action → Bool
+is_get_up GetUp = true
+is_get_up _ = false
+
+abbrev pub is_call : Action → Bool
+is_call Call = true
+is_call _ = false

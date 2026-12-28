@@ -1,0 +1,36 @@
+{"change": "CLEAR_SLACK: 0.012 -> 0.015", "verdict": "rejected", "theorems": ["CLEAR_THRESHOLD_eq", "check_margin", "gate_margin"]}
+{"change": "LEVEL: 3772926801081835 / 144115188075855872 -> 0.03", "verdict": "rejected", "theorems": ["LEVEL_lt", "LEVEL_near_degrees", "check_margin", "gate_margin"]}
+{"change": "ROLL: 5030569068109113 / 144115188075855872 -> 0.07", "verdict": "rejected", "theorems": ["ROLL_bounds", "ROLL_near_degrees", "check_margin"]}
+{"change": "BEAM_HY: 1.3 -> 1.4", "verdict": "rejected", "theorems": ["check_margin", "clearance_carry_envelope", "gate_margin"]}
+{"change": "BEAM_HX: 0.03 -> 0.07", "verdict": "rejected", "theorems": ["check_margin", "clearance_carry_envelope"]}
+{"change": "HOLD_S: 0.6 -> 0.5", "verdict": "rejected", "theorems": ["gate_held_30_ticks"]}
+{"change": "TICK: 0.02 -> 0.04", "verdict": "rejected", "theorems": ["gate_held_30_ticks"]}
+{"change": "BALANCED: 0.08 -> 0.1", "verdict": "rejected", "theorems": ["lift_gate_loads"]}
+{"change": "BEAM_MASS: 6.0 -> 7.0", "verdict": "rejected", "theorems": ["HALF_WEIGHT_eq", "WEIGHT_eq", "force_sum_walk_measured", "geometry_split_12_mm", "geometry_split_50_mm", "hands_sum_to_58_86_N", "lift_gate_loads", "trim_split_guarantee_project"]}
+{"change": "TRIM_MAX: 0.015 -> 0.02", "verdict": "rejected", "theorems": ["hand_force_change_37_5_N", "trim_shift_37_5_N", "trim_split_guarantee_project"]}
+{"change": "SEAT_SIDE: 0.012 -> 0.013", "verdict": "rejected", "theorems": ["geometry_split_12_mm"]}
+{"change": "OFF_LINE: 0.05 -> 0.06", "verdict": "rejected", "theorems": ["geometry_split_50_mm"]}
+{"change": "IX_LIMIT: 0.3 -> 0.4", "verdict": "rejected", "theorems": ["forward_integral_after_1_s_outside", "forward_integral_term"]}
+{"change": "IY_LIMIT: 0.08 -> 0.1", "verdict": "rejected", "theorems": ["lateral_integral_term"]}
+{"change": "IW_LIMIT: 0.2 -> 0.3", "verdict": "rejected", "theorems": ["yaw_integral_term"]}
+{"change": "LEAK_OUT: 0.97 -> 0.98", "verdict": "rejected", "theorems": ["forward_integral_after_1_s_outside"]}
+{"change": "LEAK_DEAD: 0.995 -> 1.005", "verdict": "rejected", "theorems": ["codeIntegral_bounded", "codeIntegrate_bounded", "forward_integral_after_1_s_outside"]}
+{"change": "VMAX_CARRY: 0.45 -> 0.5", "verdict": "rejected", "theorems": ["cmdForward_abs_le"]}
+{"change": "VMAX: 0.3 -> 0.4", "verdict": "rejected", "theorems": ["forward_integral_alone_saturates"]}
+{"change": "ENV_TILT_CARRY: 3300.0 -> 3400.0", "verdict": "rejected", "theorems": ["clearance_carry_envelope"]}
+{"change": "ENV_TILT_CARRY: 3300.0 -> 3200.0", "verdict": "rejected", "theorems": ["carry_envelope_tilt_exceeds_lift_clear"]}
+{"change": "MEASURED_ACC_WALK: 6071.0 -> 6072.0", "verdict": "rejected", "theorems": ["force_sum_walk_measured"]}
+{"change": "MEASURED_MID_CARRY: 441.0 -> 442.0", "verdict": "rejected", "theorems": ["split_carry_measured"]}
+{"change": "RACK_TOP: 0.83 -> 0.84", "verdict": "rejected", "theorems": ["REST_Z_eq", "old_gate_passed_with_corner_below_rack", "old_pose_fails_the_check"]}
+{"change": "MIN_LOAD: 1.0 -> 0.5", "verdict": "rejected", "theorems": ["gate_share"]}
+{"change": "GRIP_K_Z: 2500.0 -> 2600.0", "verdict": "rejected", "theorems": ["hand_force_change_37_5_N", "trim_shift_37_5_N", "trim_split_guarantee_project"]}
+{"change": "clip forgets its upper limit", "verdict": "rejected", "theorems": ["clip_cast", "clip_eq_hi", "clip_le", "le_clip"]}
+{"change": "the integral grows outside the band", "verdict": "rejected", "theorems": ["integral_leak", "integrate_bounded", "integrate_cast"]}
+{"change": "a reset sets the error, not 0", "verdict": "rejected", "theorems": ["integral_bounded"]}
+{"change": "the trim is not clamped", "verdict": "rejected", "theorems": ["shift_bounded"]}
+{"change": "a failed tick does not reset the hold", "verdict": "rejected", "theorems": ["goodTime_succ"]}
+{"change": "no least load for a share", "verdict": "rejected", "theorems": ["gate_share", "share_cast"]}
+{"change": "the roll test forgets the sign", "verdict": "rejected", "theorems": ["levelOk_iff", "lift_check_lowest_corner"]}
+{"change": "atan2 is 0 on the negative axis", "verdict": "rejected", "theorems": ["abs_le_abs_atan2"]}
+{"change": "atan2 is 0 on the negative axis, and the one proof that opens atan2 is adapted", "verdict": "accepted", "theorems": []}
+{"change": "π one unit lower in its 20th digit", "verdict": "rejected", "theorems": ["LEVEL_near_degrees", "ROLL_near_degrees"]}

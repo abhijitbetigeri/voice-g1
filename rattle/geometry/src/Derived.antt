@@ -1,0 +1,48 @@
+-- Derived.lean: numbers that follow from the generated constants. The two about π are in Angles.antt.
+from solver.Algebra use Field
+from solver.Linarith use found, linarith, over
+from solver.Ordered use Ordered
+from solver.Ring use atoms
+from std.Path use ◌≡◌
+mod Derived {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) where
+from geometry.Basic F O decide_lt use L
+from geometry.Constants F use
+    BEAM_HZ, BEAM_MASS, CLEAR_SLACK, GRAVITY, LEVEL, LIFT_CLEAR, RACK_TOP, ROLL
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+-- the bar's weight, `BEAM_MASS * GRAVITY`, N
+abbrev pub WEIGHT : R
+WEIGHT = BEAM_MASS * GRAVITY
+
+-- `CarryTask.rest_z = RACK_TOP + BEAM_HZ`: height of the bar's centre while it rests
+abbrev pub REST_Z : R
+REST_Z = RACK_TOP + BEAM_HZ
+
+pub WEIGHT_eq : WEIGHT ≡ nat 5886 / nat 100
+WEIGHT_eq = linarith (over L) (reify atoms) found tt
+
+pub HALF_WEIGHT_eq : WEIGHT / nat 2 ≡ nat 2943 / nat 100
+HALF_WEIGHT_eq = linarith (over L) (reify atoms) found tt
+
+pub REST_Z_eq : REST_Z ≡ nat 86 / nat 100
+REST_Z_eq = linarith (over L) (reify atoms) found tt
+
+pub CLEAR_THRESHOLD_eq : LIFT_CLEAR - CLEAR_SLACK ≡ nat 38 / nat 1000
+CLEAR_THRESHOLD_eq = linarith (over L) (reify atoms) found tt
+
+pub LEVEL_lt : LEVEL < nat 2618 / nat 100000
+LEVEL_lt = linarith (over L) (reify atoms) found tt
+
+pub LEVEL_gt : 𝟙 / nat 40 < LEVEL
+LEVEL_gt = linarith (over L) (reify atoms) found tt
+
+pub ROLL_bounds : (𝟘 < ROLL) × (ROLL < nat 3491 / nat 100000)
+ROLL_bounds =
+    (linarith (over L) (reify atoms) found tt, linarith (over L) (reify atoms) found tt)

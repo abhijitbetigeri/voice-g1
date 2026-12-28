@@ -1,0 +1,137 @@
+//! The command gate of the voice-driven robots: may a robot in this mode take this action,
+//! and which mode is it in then? A port of gate/gate.bend. The 15 clauses of `decide` are
+//! the 15 laws of the Bend version, under the same names.
+
+#![targets("x86_64-linux")]
+
+#[derive(Clone, Copy)]
+pub enum Mode {
+    Idle,      // standing still
+    Walking,   // walking, alone or beside a partner
+    Coming,    // walking to another robot that called it
+    Falling,   // pushed over, on the way down
+    Down,      // lying on the ground
+    GettingUp, // the get-up sequence is running
+    Carrying,  // in a two-robot carry
+}
+
+#[derive(Clone, Copy)]
+pub enum Action {
+    Walk,
+    Stop,
+    Fall,
+    GetUp,
+    Carry, // join the two-robot carry
+    Call,  // radio another robot; the caller itself does not move
+    Come,  // answer a call: walk over to the caller
+}
+
+#[derive(Clone, Copy)]
+pub enum Reason {
+    OnTheGround,
+    AlreadyStanding,
+    Busy,
+}
+
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Allowed(Mode),
+    Refused(Reason),
+}
+
+#[total]
+pub fn decide(mode: Mode, action: Action) -> Verdict
+    // safety
+    ensures down_never_walks { mode ≡ types.Down → action ≡ types.Walk → result ≡ types.Refused types.OnTheGround }
+    ensures get_up_needs_down { action ≡ types.GetUp → specs.allowed result ≡ true → mode ≡ types.Down }
+    ensures down_stays_down_until_get_up { mode ≡ types.Down → specs.is_get_up action ≡ false → specs.next_of mode result ≡ types.Down }
+    ensures fallen_robot_cannot_be_summoned { mode ≡ types.Down → action ≡ types.Come → specs.allowed result ≡ false }
+    ensures falling_is_uninterruptible { mode ≡ types.Falling → specs.is_call action ≡ false → specs.allowed result ≡ false }
+    ensures getting_up_is_uninterruptible { mode ≡ types.GettingUp → specs.is_call action ≡ false → specs.allowed result ≡ false }
+    // liveness
+    ensures call_always_works { action ≡ types.Call → result ≡ types.Allowed mode }
+    ensures down_can_get_up { mode ≡ types.Down → action ≡ types.GetUp → result ≡ types.Allowed types.GettingUp }
+    ensures on_feet_walks { specs.on_its_feet mode ≡ true → action ≡ types.Walk → result ≡ types.Allowed types.Walking }
+    ensures on_feet_stops { specs.on_its_feet mode ≡ true → action ≡ types.Stop → result ≡ types.Allowed types.Idle }
+    ensures on_feet_falls { specs.on_its_feet mode ≡ true → action ≡ types.Fall → result ≡ types.Allowed types.Falling }
+    ensures on_feet_comes { specs.on_its_feet mode ≡ true → action ≡ types.Come → result ≡ types.Allowed types.Coming }
+    // the two-robot carry
+    ensures down_cannot_carry { mode ≡ types.Down → action ≡ types.Carry → result ≡ types.Refused types.OnTheGround }
+    ensures carrying_is_uninterruptible { mode ≡ types.Carrying → specs.is_call action ≡ false → specs.allowed result ≡ false }
+    ensures on_feet_carries { specs.on_its_feet mode ≡ true → action ≡ types.Carry → result ≡ types.Allowed types.Carrying }
+{
+    match mode {
+        // on its feet
+        Mode::Idle | Mode::Walking | Mode::Coming => match action {
+            Action::Walk => Verdict::Allowed(Mode::Walking),
+            Action::Stop => Verdict::Allowed(Mode::Idle),
+            Action::Fall => Verdict::Allowed(Mode::Falling),
+            Action::GetUp => Verdict::Refused(Reason::AlreadyStanding),
+            Action::Carry => Verdict::Allowed(Mode::Carrying),
+            Action::Call => Verdict::Allowed(mode),
+            Action::Come => Verdict::Allowed(Mode::Coming),
+        },
+        // on the ground
+        Mode::Down => match action {
+            Action::Walk => Verdict::Refused(Reason::OnTheGround),
+            Action::Stop => Verdict::Refused(Reason::OnTheGround),
+            Action::Fall => Verdict::Refused(Reason::OnTheGround),
+            Action::GetUp => Verdict::Allowed(Mode::GettingUp),
+            Action::Carry => Verdict::Refused(Reason::OnTheGround),
+            Action::Call => Verdict::Allowed(Mode::Down),
+            Action::Come => Verdict::Refused(Reason::OnTheGround),
+        },
+        // mid-fall, mid-get-up or holding the load: only the radio works
+        Mode::Falling | Mode::GettingUp | Mode::Carrying => match action {
+            Action::Call => Verdict::Allowed(mode),
+            _ => Verdict::Refused(Reason::Busy),
+        },
+    }
+}
+
+fn show_mode(mode: Mode) -> &'static str {
+    match mode {
+        Mode::Idle => "idle",
+        Mode::Walking => "walking",
+        Mode::Coming => "coming",
+        Mode::Falling => "falling",
+        Mode::Down => "down",
+        Mode::GettingUp => "getting_up",
+        Mode::Carrying => "carrying",
+    }
+}
+
+fn show_action(action: Action) -> &'static str {
+    match action {
+        Action::Walk => "walk",
+        Action::Stop => "stop",
+        Action::Fall => "fall",
+        Action::GetUp => "get_up",
+        Action::Carry => "carry",
+        Action::Call => "call",
+        Action::Come => "come",
+    }
+}
+
+fn show_reason(reason: Reason) -> &'static str {
+    match reason {
+        Reason::OnTheGround => "on_the_ground",
+        Reason::AlreadyStanding => "already_standing",
+        Reason::Busy => "busy",
+    }
+}
+
+// The whole table, one line per (mode, action), in the format sim/gate.py loads. Printing is not covered by the contract.
+#[unconfined]
+fn main() {
+    let modes = [Mode::Idle, Mode::Walking, Mode::Coming, Mode::Falling, Mode::Down, Mode::GettingUp, Mode::Carrying];
+    let actions = [Action::Walk, Action::Stop, Action::Fall, Action::GetUp, Action::Carry, Action::Call, Action::Come];
+    for &mode in &modes {
+        for &action in &actions {
+            match decide(mode, action) {
+                Verdict::Allowed(next) => println!("{} {} -> allowed {}", show_mode(mode), show_action(action), show_mode(next)),
+                Verdict::Refused(why) => println!("{} {} -> refused {}", show_mode(mode), show_action(action), show_reason(why)),
+            }
+        }
+    }
+}

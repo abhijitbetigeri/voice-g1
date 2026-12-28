@@ -1,0 +1,60 @@
+-- The words the 15 laws are stated with. The same helpers as in gate/gate.bend.
+from std.Bool use Bool, false, true
+from Rattle.gate.types use
+    AlreadyStanding, Busy, OnTheGround,
+    Action, Allowed, Call, Carry, Carrying, Come, Coming, Down, Fall, Falling, GetUp, GettingUp, Idle, Mode, Refused, Stop,
+    Verdict, Walk, Walking
+
+abbrev pub allowed : Verdict → Bool
+allowed (Allowed _) = true
+allowed (Refused _) = false
+
+-- The mode a robot is in after the verdict: the new one if allowed, the old one if refused.
+abbrev pub next_of : Mode → Verdict → Mode
+next_of _ (Allowed next) = next
+next_of here (Refused _) = here
+
+abbrev pub on_its_feet : Mode → Bool
+on_its_feet Idle = true
+on_its_feet Walking = true
+on_its_feet Coming = true
+on_its_feet _ = false
+
+abbrev pub is_get_up : Action → Bool
+is_get_up GetUp = true
+is_get_up _ = false
+
+abbrev pub is_call : Action → Bool
+is_call Call = true
+is_call _ = false
+
+-- The table, as gate/gate.bend writes it: one group of rows for the feet, one for the ground, one for the modes that nothing interrupts.
+abbrev pub on_feet : Mode → Action → Verdict
+on_feet _ Walk = Allowed Walking
+on_feet _ Stop = Allowed Idle
+on_feet _ Fall = Allowed Falling
+on_feet _ GetUp = Refused AlreadyStanding
+on_feet _ Carry = Allowed Carrying
+on_feet here Call = Allowed here
+on_feet _ Come = Allowed Coming
+
+abbrev pub on_ground : Action → Verdict
+on_ground GetUp = Allowed GettingUp
+on_ground Call = Allowed Down
+on_ground _ = Refused OnTheGround
+
+abbrev pub in_motion : Mode → Action → Verdict
+in_motion here Call = Allowed here
+in_motion _ _ = Refused Busy
+
+abbrev pub decide : Mode → Action → Verdict
+decide Idle action = on_feet Idle action
+decide Walking action = on_feet Walking action
+decide Coming action = on_feet Coming action
+decide Down action = on_ground action
+decide Falling action = in_motion Falling action
+decide GettingUp action = in_motion GettingUp action
+decide Carrying action = in_motion Carrying action
+
+abbrev pub next : Mode → Action → Mode
+next mode action = next_of mode (decide mode action)

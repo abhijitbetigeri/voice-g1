@@ -1,0 +1,271 @@
+-- The real numbers of the library satisfy all that the other files take: an ordered field with `<` decided (by excluded
+-- middle, the one axiom), arcsine, atan2, and π to 20 digits. So every theorem of this library holds of them.
+from Prim.Axiom use lem
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+use reals.Analysis.Atan
+from reals.Analysis.Atan use
+    In-asin, asin, atan2_polar, atan2_within, norm, norm-mul-norm, off_axis, sin-asin
+from reals.Analysis.Pi use In-π/2, cos-π/2, sin-Increasing, sin-π/2, π, π/2
+from reals.Analysis.Sqrt use sqrt_nonneg
+use reals.Analysis.Trig
+from reals.Analysis.Trig use cos, cos-add, cos_falls, sin, sin-add, sin-neg, sin-zero, sin_lower, sin_upper
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use
+    In, neg, rat, whole, ½, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+from reals.Field.FieldLaws use rat-mul, ≤_prop
+from reals.Field.Strict use zero-lt-one
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ◌//◌
+use reals.Rational.RatLaws
+from reals_classical.Classical use <_of_not-≤, trichotomy, ◌⁻¹
+from solver.Linarith use found, linarith, over, ◌&◌, ◌✕◌
+from solver.Ring use atoms
+from std.HLevel use ×_prop
+from std.Logic use inl, inr
+from std.Path use ap, subst, sym, ◌∙◌, ◌≡◌
+use geometry.Angles as Given
+from geometry.Cosine use cos-high, cos-low, high, low
+from geometry.RealField use L, decide_lt, ℝ_F, ℝ_O
+from geometry.Basic ℝ_F ℝ_O decide_lt use abs, abs-cases, abs-nonneg, abs-self, abs_le
+
+infixl 70 ◌/◌
+abbrev ◌/◌ : ℝ → ℝ → ℝ
+x / y = x * y ⁻¹
+
+-- `rat (p // m)`, a fraction of the library, by its product with m
+rat-times : (p m : ℕ) → 0 N.< m → rat {R = ℝ} (p // m) * whole m ≡ whole p
+rat-times p m h = sym (rat-mul (p // m) (Q.nat m)) ∙ ap rat (RatLaws.//-mul p m h)
+
+third : rat {R = ℝ} (1 // 3) * whole 3 ≡ whole 1
+third = rat-times 1 3 omega
+
+sixth : rat {R = ℝ} (1 // 6) * whole 6 ≡ whole 1
+sixth = rat-times 1 6 omega
+
+half : ½ {R = ℝ} * whole 2 ≡ whole 1
+half = rat-times 1 2 omega
+
+-- ---- |sin θ| ≤ |θ|
+-- -x ≤ sin x for x ≥ 0
+below : (x : ℝ) → 𝟘 ≤ x → neg x ≤ sin x
+below x h = elim (decide_lt (whole 2) x) [
+  | yes far ↦ linarith (over L & far & (Trig.sin_size x).0) (reify atoms) found tt
+  | no near ↦
+      let k : x ≤ whole 2 = linarith (over L & near) (reify atoms) found tt in
+      linarith (over L & h & Trig.third-≤-sin x (h, k) & ap (◌* x) third) (reify atoms) found tt
+]
+
+pub sin_size_le : (θ : ℝ) → abs (sin θ) ≤ abs θ
+sin_size_le θ = elim (abs-cases θ) [
+  | inl (s, e) ↦
+      abs_le _ _ (linarith (over L & below θ s & e) (reify atoms) found tt)
+        (linarith (over L & sin_upper θ s & e) (reify atoms) found tt)
+  | inr (s, e) ↦
+      let n : 𝟘 ≤ neg θ = linarith (over L & s) (reify atoms) found tt in
+      abs_le _ _ (linarith (over L & sin_upper (neg θ) n & sin-neg θ & e) (reify atoms) found tt)
+        (linarith (over L & below (neg θ) n & sin-neg θ & e) (reify atoms) found tt)
+]
+
+-- ---- arcsine, total as `math.asin` is not: past the ends it stays at them
+In_prop : (s : ℝ) → IsProp (In (neg 𝟙) 𝟙 s)
+In_prop s = ×_prop (≤_prop _ _) (≤_prop _ _)
+
+ends : (s : ℝ) → Dec (s < 𝟘) → ℝ
+ends s (yes _) = neg π/2
+ends s (no _) = π/2
+
+arcsin_by : (s : ℝ) → Dec (In (neg 𝟙) 𝟙 s) → ℝ
+arcsin_by s (yes h) = asin s h
+arcsin_by s (no _) = ends s (decide_lt s 𝟘)
+
+pub arcsin : ℝ → ℝ
+arcsin s = arcsin_by s (lem (In (neg 𝟙) 𝟙 s) (In_prop s))
+
+-- it is the arcsine: an angle between -π/2 and π/2 with that sine
+pub arcsin-is : (s : ℝ)
+    → neg 𝟙 ≤ s → s ≤ 𝟙 → In (neg π/2) π/2 (arcsin s) × (sin (arcsin s) ≡ s)
+unfolding arcsin arcsin_by
+arcsin-is s h k = go (lem (In (neg 𝟙) 𝟙 s) (In_prop s))
+  where
+    go : (d : Dec (In (neg 𝟙) 𝟙 s))
+        → In (neg π/2) π/2 (arcsin_by s d) × (sin (arcsin_by s d) ≡ s)
+    go (yes i) = (In-asin s i, sin-asin s i)
+    go (no n) = absurd (n (h, k))
+
+pub size-≤-arcsin : (s : ℝ) → neg 𝟙 ≤ s → s ≤ 𝟙 → abs s ≤ abs (arcsin s)
+size-≤-arcsin s h k =
+    subst (λ t. abs t ≤ abs (arcsin s)) (arcsin-is s h k).1 (sin_size_le (arcsin s))
+
+pub arcsin_lt : (s x : ℝ)
+    → 𝟘 ≤ s → s ≤ 𝟙 → 𝟘 ≤ x → x ≤ 𝟙 → s < x - x * x * x / whole 6 → abs (arcsin s) < x
+arcsin_lt s x h k p q small =
+    let low : neg 𝟙 ≤ s = linarith (over L & h & zero-lt-one ℝ) (reify atoms) found tt in
+    let (range, is) = arcsin-is s low k in
+    let grows : s < sin x =
+      linarith (over L & small & sin_lower x p & ap ((x * x * x) *◌) sixth) (reify atoms) found tt in
+    let one = In-π/2.0 in
+    let inside : In (neg π/2) π/2 x =
+      (linarith (over L & p & one) (reify atoms) found tt,
+        linarith (over L & q & one) (reify atoms) found tt) in
+    let origin : In (neg π/2) π/2 𝟘 =
+      (linarith (over L & one) (reify atoms) found tt,
+        linarith (over L & one) (reify atoms) found tt) in
+    let under : ¬ (x < arcsin s) =
+      λ l.
+        let up = sin-Increasing x (arcsin s) inside range l in
+        linarith (over L & up & is & grows) (reify atoms) found tt in
+    let apart : ¬ (arcsin s ≡ x) =
+      λ e. linarith (over L & ap sin e & is & grows) (reify atoms) found tt in
+    let over_zero : ¬ (arcsin s < 𝟘) =
+      λ l.
+        let up = sin-Increasing (arcsin s) 𝟘 range origin l in
+        linarith (over L & up & is & h & sin-zero {R = ℝ}) (reify atoms) found tt in
+    let strict : arcsin s < x =
+      elim (trichotomy (arcsin s) x) [
+        | inl l ↦ l
+        | inr (inl e) ↦ absurd (apart e)
+        | inr (inr l) ↦ absurd (under l)
+      ] in
+    elim (abs-cases (arcsin s)) [
+      | inl (_, e) ↦ linarith (over L & strict & e) (reify atoms) found tt
+      | inr (n, e) ↦ linarith (over L & over_zero & strict & e & n) (reify atoms) found tt
+    ]
+
+-- ---- π to 20 digits: the cosine is positive just below π/2 and negative just above it (Cosine.antt)
+low-below : low < π/2
+low-below = <_of_not-≤ _ _ λ h.
+    let falls = cos_falls π/2 low (linarith (over L & In-π/2.0) (reify atoms) found tt) h
+      (linarith (over L) (reify atoms) found tt) in
+    linarith (over L & cos-low & falls & cos-π/2) (reify atoms) found tt
+
+high-above : π/2 < high
+high-above = <_of_not-≤ _ _ λ h.
+    let falls = cos_falls high π/2 (linarith (over L) (reify atoms) found tt) h In-π/2.1 in
+    linarith (over L & cos-high & falls & cos-π/2) (reify atoms) found tt
+
+pub π-above : whole 314159265358979323846 / whole 100000000000000000000 < π
+π-above = linarith (over L & low-below & ap (◌* π) half) (reify atoms) found tt
+
+pub π-below : π < whole 314159265358979323847 / whole 100000000000000000000
+π-below = linarith (over L & high-above & ap (◌* π) half) (reify atoms) found tt
+
+-- cos π = -1 and sin π = 0, by the double angle
+twice : π/2 + π/2 ≡ π
+twice = linarith (over L & ap (◌* π) half) (reify atoms) found tt
+
+cos-π : cos π ≡ neg 𝟙
+cos-π =
+    ap cos (sym twice)
+    ∙ linarith
+      (over L & cos-add π/2 π/2 & ap (cos π/2 *◌) cos-π/2 & ap (sin π/2 *◌) sin-π/2 & sin-π/2 & cos-π/2)
+      (reify atoms) found tt
+
+sin-π : sin π ≡ 𝟘
+sin-π =
+    ap sin (sym twice)
+    ∙ linarith (over L & sin-add π/2 π/2 & ap (sin π/2 *◌) cos-π/2 & ap (◌* sin π/2) cos-π/2)
+      (reify atoms) found tt
+
+-- ---- atan2, total as `math.atan2` is: π on the negative axis, 0 at the origin
+atan2_at : (y x : ℝ) → Dec (𝟘 < x + norm x y) → Dec (x < 𝟘) → ℝ
+atan2_at y x (yes h) _ = Atan.atan2 y x h
+atan2_at y x (no _) (yes _) = π
+atan2_at y x (no _) (no _) = 𝟘
+
+pub atan2 : ℝ → ℝ → ℝ
+atan2 y x = atan2_at y x (decide_lt 𝟘 (x + norm x y)) (decide_lt x 𝟘)
+
+-- a point that is not off the negative axis is on it, or the origin
+on_the_axis : (y x : ℝ) → ¬ (𝟘 < x + norm x y) → y ≡ 𝟘
+on_the_axis y x n = elim (trichotomy y 𝟘) [
+  | inl l ↦ absurd (n (off_axis y x (inl l)))
+  | inr (inl e) ↦ e
+  | inr (inr l) ↦ absurd (n (off_axis y x (inr l)))
+]
+
+opposite : (x r : ℝ)
+    → 𝟘 ≤ r → ¬ (𝟘 < x + r) → x < 𝟘 → {y : ℝ} → r * r ≡ x * x + y * y → y ≡ 𝟘 → r ≡ neg x
+opposite x r h n l {y} e z =
+    let under : r ≤ neg x = linarith (over L & n) (reify atoms) found tt in
+    let no : ¬ (r < neg x) =
+      λ k.
+        let square = ap (y *◌) z in
+        linarith (over L & k ✕ l & k ✕ h & e & square) (reify atoms) found tt in
+    linarith (over L & under & no) (reify atoms) found tt
+
+-- it is the angle of the point (x, y): above -π, at most π, and at the distance r = √(x² + y²) that angle gives the point
+pub atan2-is : (y x : ℝ)
+    → (norm x y * cos (atan2 y x) ≡ x) × (norm x y * sin (atan2 y x) ≡ y)
+      × (neg π < atan2 y x) × (atan2 y x ≤ π)
+unfolding atan2 atan2_at
+atan2-is y x = go (decide_lt 𝟘 (x + norm x y)) (decide_lt x 𝟘)
+  where
+    π-pos : 𝟘 < π
+    π-pos = linarith (over L & π-above) (reify atoms) found tt
+
+    go : (d : Dec (𝟘 < x + norm x y)) (e : Dec (x < 𝟘))
+        → (norm x y * cos (atan2_at y x d e) ≡ x) × (norm x y * sin (atan2_at y x d e) ≡ y)
+          × (neg π < atan2_at y x d e) × (atan2_at y x d e ≤ π)
+    go (yes h) e =
+        let (c, t) = atan2_polar y x h in
+        let (lo, up) = atan2_within y x h in
+        (c, t, lo, linarith (over L & up) (reify atoms) found tt)
+    go (no n) (yes l) =
+        let zero = on_the_axis y x n in
+        let r : norm x y ≡ neg x = opposite x (norm x y) (sqrt_nonneg _) n l
+          (norm-mul-norm x y) zero in
+        (linarith (over L & r & ap (norm x y *◌) cos-π) (reify atoms) found tt,
+          linarith (over L & zero & ap (norm x y *◌) sin-π) (reify atoms) found tt,
+          linarith (over L & π-pos) (reify atoms) found tt, linarith (over L) (reify atoms) found tt)
+    go (no n) (no m) =
+        let zero = on_the_axis y x n in
+        let far = sqrt_nonneg (x * x + y * y) in
+        let r : norm x y ≡ 𝟘 = linarith (over L & n & m & far) (reify atoms) found tt in
+        let x0 : x ≡ 𝟘 = linarith (over L & n & m & far) (reify atoms) found tt in
+        (linarith (over L & x0 & ap (◌* cos 𝟘) r) (reify atoms) found tt,
+          linarith (over L & zero & ap (◌* sin 𝟘) r) (reify atoms) found tt,
+          linarith (over L & π-pos) (reify atoms) found tt,
+          linarith (over L & π-pos) (reify atoms) found tt)
+
+-- |y| = r |sin φ| ≤ |φ| for a point (x, y) = (r cos φ, r sin φ) within the unit circle
+pub size-≤-atan2 : (y x : ℝ) → x ^ 2 + y ^ 2 ≤ 𝟙 → abs y ≤ abs (atan2 y x)
+unfolding atan2 atan2_at
+size-≤-atan2 y x inside = go (decide_lt 𝟘 (x + norm x y)) (decide_lt x 𝟘)
+  where
+    shrink : (r t φ : ℝ)
+        → 𝟘 ≤ r → r * r ≤ 𝟙 → r * t ≡ y → abs t ≤ abs φ → abs y ≤ abs φ
+    shrink r t φ h k e a =
+        let one : ¬ (𝟙 < r) =
+          λ l. linarith (over L & l ✕ l & l & k) (reify atoms) found tt in
+        let r1 : r ≤ 𝟙 = linarith (over L & one) (reify atoms) found tt in
+        let (lo, up) = abs-self t in
+        abs_le _ _ (linarith (over L & h ✕ lo & r1 ✕ abs-nonneg t & e & a) (reify atoms) found tt)
+          (linarith (over L & h ✕ up & r1 ✕ abs-nonneg t & e & a) (reify atoms) found tt)
+
+    go : (d : Dec (𝟘 < x + norm x y)) (e : Dec (x < 𝟘)) → abs y ≤ abs (atan2_at y x d e)
+    go (yes h) _ =
+        let small : norm x y * norm x y ≤ 𝟙 =
+          linarith (over L & norm-mul-norm x y & inside) (reify atoms) found tt in
+        shrink (norm x y) (sin (Atan.atan2 y x h)) (Atan.atan2 y x h) (sqrt_nonneg _) small
+          (atan2_polar y x h).1 (sin_size_le _)
+    go (no n) e =
+        let zero = on_the_axis y x n in
+        let none : abs y ≤ 𝟘 =
+          abs_le _ _ (linarith (over L & zero) (reify atoms) found tt)
+            (linarith (over L & zero) (reify atoms) found tt) in
+        linarith (over L & none & abs-nonneg (atan2_at y x (no n) e)) (reify atoms) found tt
+
+-- ---- so the real numbers have all that the geometry asks
+abbrev pub ℝ_angles : Given.Angles ℝ_F ℝ_O decide_lt
+ℝ_angles = record {
+  arcsin = arcsin;
+  size-≤-arcsin = size-≤-arcsin;
+  arcsin_lt = arcsin_lt;
+  atan2 = atan2;
+  size-≤-atan2 = size-≤-atan2;
+  π = π;
+  π-above = π-above;
+  π-below = π-below;
+}

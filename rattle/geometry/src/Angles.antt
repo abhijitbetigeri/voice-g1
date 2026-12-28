@@ -1,0 +1,26 @@
+-- What the geometry uses about angles, and nothing more. Reals.antt gives these for the real numbers.
+from solver.Algebra use Field
+from solver.Ordered use Ordered
+mod Angles {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) where
+from geometry.Basic F O decide_lt use abs
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+pub record Angles : Type ℓ where
+  pub arcsin : R → R
+  -- |s| = |sin (arcsin s)| ≤ |arcsin s|
+  pub size-≤-arcsin : (s : R) → neg 𝟙 ≤ s → s ≤ 𝟙 → abs s ≤ abs (arcsin s)
+  -- x - x³/6 ≤ sin x, and arcsin grows
+  pub arcsin_lt : (s x : R)
+      → 𝟘 ≤ s → s ≤ 𝟙 → 𝟘 ≤ x → x ≤ 𝟙 → s < x - x * x * x / nat 6 → abs (arcsin s) < x
+  pub atan2 : R → R → R
+  pub size-≤-atan2 : (y x : R) → x ^ 2 + y ^ 2 ≤ 𝟙 → abs y ≤ abs (atan2 y x)
+  pub π : R
+  pub π-above : nat 314159265358979323846 / nat 100000000000000000000 < π
+  pub π-below : π < nat 314159265358979323847 / nat 100000000000000000000

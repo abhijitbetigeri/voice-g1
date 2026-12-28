@@ -1,0 +1,275 @@
+-- Envelope.lean: the headline results in assume-guarantee form.
+-- IF the carry stays inside an envelope (bounds on quantities the simulator measures), THEN a guarantee holds.
+from solver.Algebra use Field
+from solver.Linarith use found, linarith, over, square, ◌&◌, ◌✕◌
+from solver.Ordered use Ordered
+from solver.Ring use atoms
+from std.Path use ap, ◌≡◌
+use geometry.Angles as Given
+mod Envelope {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) (A : Given.Angles F O decide_lt) where
+from geometry.Basic F O decide_lt use L, abs, abs-nonneg, abs-of_nonneg, abs_le, abs_le_div, of_abs_le
+from geometry.Constants F use 
+    BEAM_HX, BEAM_HY, BEAM_HZ, BEAM_MASS, CLEAR_SLACK, ENV_ROLL_CARRY, ENV_TILT_CARRY, GRAVITY,
+    GRIP_K_Z, LEVEL, LIFT_CLEAR, MEASURED_ACC_WALK, MEASURED_MID_CARRY, RACK_TOP, ROLL, SPACING,
+    TRIM_MAX
+from geometry.Derived F O decide_lt use REST_Z
+from geometry.LiftGate F O decide_lt A use bar_point_height
+from geometry.LoadSharing F O decide_lt use hands_sum_near_weight, trim_shift_bound
+from geometry.Roll F O decide_lt A use abs_le_abs_atan2, abs_le_one_of_sq_le_one
+open A use arcsin, atan2, size-≤-arcsin, π, π-above, π-below
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+-- ---- guarantee 1: the hands carry the weight, give or take `m a`
+pub force_sum_guarantee : (m g a acc T : R)
+    → 𝟘 ≤ m
+    → m * acc ≡ T - m * g
+    → abs acc ≤ a
+    → abs (T - m * g) ≤ m * a
+force_sum_guarantee m g a acc T hm newton h = hands_sum_near_weight m g acc a T hm newton h
+
+-- ---- guarantee 2: how far the split can be from half
+-- Midpoints within δ of their slots, own hands differing by at most Δ, net moment at most μ.
+pub split_guarantee : (T s δ Δ μ ea eb hA hB M fAo fAi fBi fBo : R)
+    → 𝟘 ≤ T
+    → δ < s
+    → 𝟘 ≤ hA
+    → 𝟘 ≤ hB
+    → abs ea ≤ δ
+    → abs eb ≤ δ
+    → abs (fAi - fAo) ≤ Δ
+    → abs (fBo - fBi) ≤ Δ
+    → abs M ≤ μ
+    → fAo + fAi + fBi + fBo ≡ T
+    → fAo * (neg (s + ea) - hA) + fAi * (neg (s + ea) + hA) + fBi * (s + eb - hB) + fBo * (s + eb + hB)
+        ≡ M
+    → abs (fAo + fAi - T / nat 2) ≤ (T * δ + (hA + hB) * Δ + μ) / (nat 2 * (s - δ))
+split_guarantee T s δ Δ μ ea eb hA hB M fAo fAi fBi fBo hT hδ hhA hhB offA offB ownA ownB hM force moment =
+    let (a1, a2) = of_abs_le _ _ offA in
+    let (b1, b2) = of_abs_le _ _ offB in
+    let (p1, p2) = of_abs_le _ _ ownA in
+    let (q1, q2) = of_abs_le _ _ ownB in
+    let (m1, m2) = of_abs_le _ _ hM in
+    let key :
+        (nat 2 * s + ea + eb) * (fAo + fAi - T / nat 2)
+        ≡ T * (eb - ea) / nat 2 + hA * (fAi - fAo) + hB * (fBo - fBi) - M =
+      linarith (over L & moment & ap ((s + eb) *◌) force) (reify atoms) found tt in
+    let room : 𝟘 ≤ ea + eb + nat 2 * δ = linarith (over L & a1 & b1) (reify atoms) found tt in
+    let wide : eb - ea ≤ nat 2 * δ = linarith (over L & a1 & b2) (reify atoms) found tt in
+    let back : neg (nat 2 * δ) ≤ eb - ea = linarith (over L & a2 & b1) (reify atoms) found tt in
+    abs_le_div _ _ _ (linarith (over L & hδ) (reify atoms) found tt)
+      (λ h.
+        linarith (over L & key & h ✕ room & hT ✕ wide & hhA ✕ p2 & hhB ✕ q2 & m1) (reify atoms)
+          found tt)
+      (λ h.
+        linarith (over L & key & h ✕ room & hT ✕ back & hhA ✕ p1 & hhB ✕ q1 & m2) (reify atoms)
+          found tt)
+
+-- The static case: no net moment.
+pub split_guarantee_static : (T s δ Δ ea eb hA hB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ T
+    → δ < s
+    → 𝟘 ≤ hA
+    → 𝟘 ≤ hB
+    → abs ea ≤ δ
+    → abs eb ≤ δ
+    → abs (fAi - fAo) ≤ Δ
+    → abs (fBo - fBi) ≤ Δ
+    → fAo + fAi + fBi + fBo ≡ T
+    → fAo * (neg (s + ea) - hA) + fAi * (neg (s + ea) + hA) + fBi * (s + eb - hB) + fBo * (s + eb + hB)
+        ≡ 𝟘
+    → abs (fAo + fAi - T / nat 2) ≤ (T * δ + (hA + hB) * Δ) / (nat 2 * (s - δ))
+split_guarantee_static T s δ Δ ea eb hA hB fAo fAi fBi fBo hT hδ hhA hhB offA offB ownA ownB force moment =
+    linarith
+      (over L
+        & split_guarantee T s δ Δ 𝟘 ea eb hA hB 𝟘 fAo fAi fBi fBo hT hδ hhA hhB offA offB ownA ownB
+            (abs_le _ _ (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt)) force moment)
+      (reify atoms) found tt
+
+-- Guarantees 1 and 2 together, measured from the WEIGHT.
+pub split_guarantee_weight : (m g a acc T s δ Δ μ ea eb hA hB M fAo fAi fBi fBo : R)
+    → 𝟘 ≤ m
+    → 𝟘 ≤ T
+    → δ < s
+    → 𝟘 ≤ hA
+    → 𝟘 ≤ hB
+    → m * acc ≡ T - m * g
+    → abs acc ≤ a
+    → abs ea ≤ δ
+    → abs eb ≤ δ
+    → abs (fAi - fAo) ≤ Δ
+    → abs (fBo - fBi) ≤ Δ
+    → abs M ≤ μ
+    → fAo + fAi + fBi + fBo ≡ T
+    → fAo * (neg (s + ea) - hA) + fAi * (neg (s + ea) + hA) + fBi * (s + eb - hB) + fBo * (s + eb + hB)
+        ≡ M
+    → abs (fAo + fAi - m * g / nat 2)
+        ≤ (T * δ + (hA + hB) * Δ + μ) / (nat 2 * (s - δ)) + m * a / nat 2
+split_guarantee_weight m g a acc T s δ Δ μ ea eb hA hB M fAo fAi fBi fBo hm hT hδ hhA hhB newton hacc offA offB
+    ownA ownB hM force moment =
+    let (x1, x2) =
+      of_abs_le _ _ (
+        split_guarantee T s δ Δ μ ea eb hA hB M fAo fAi fBi fBo hT hδ hhA hhB offA offB ownA ownB hM force
+          moment) in
+    let (y1, y2) = of_abs_le _ _ (force_sum_guarantee m g a acc T hm newton hacc) in
+    abs_le _ _ (linarith (over L & x1 & y1) (reify atoms) found tt) (linarith (over L & x2 & y2) (reify atoms) found tt)
+
+-- ---- guarantee 3: own-hand shifts inside the clamp, through the grip springs
+pub trim_split_guarantee : (m g a acc K t T s h z σ e0 uA uB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ m
+    → 𝟘 ≤ K
+    → 𝟘 < s
+    → 𝟘 ≤ h
+    → m * acc ≡ T - m * g
+    → abs acc ≤ a
+    → abs uA ≤ t
+    → abs uB ≤ t
+    → fAo ≡ K * (e0 + uA - z + σ * (s + h))
+    → fAi ≡ K * (e0 - uA - z + σ * (s - h))
+    → fBi ≡ K * (e0 - uB - z - σ * (s - h))
+    → fBo ≡ K * (e0 + uB - z - σ * (s + h))
+    → fAo + fAi + fBi + fBo ≡ T
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → abs (fAo + fAi - m * g / nat 2) ≤ K * t + m * a / nat 2
+trim_split_guarantee m g a acc K t T s h z σ e0 uA uB fAo fAi fBi fBo hm hK hs hh newton hacc shA shB hAo hAi hBi
+    hBo force moment =
+    let (x1, x2) =
+      of_abs_le _ _ (
+        trim_shift_bound K t T s h z σ e0 uA uB fAo fAi fBi fBo hK hs hh shA shB hAo hAi hBi hBo force moment) in
+    let (y1, y2) = of_abs_le _ _ (force_sum_guarantee m g a acc T hm newton hacc) in
+    abs_le _ _ (linarith (over L & x1 & y1) (reify atoms) found tt) (linarith (over L & x2 & y2) (reify atoms) found tt)
+
+-- ---- guarantee 4: the whole bar is clear of the rack
+pub clearance_guarantee : (z a s b u d v rackTop ex ey ez c lam ρ : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → abs u ≤ ex
+    → abs d ≤ ey
+    → abs v ≤ ez
+    → c ≤ z - (rackTop + ez)
+    → abs s ≤ lam
+    → abs (atan2 a b) ≤ ρ
+    → rackTop + (c - ey * lam - ex * ρ) ≤ z + u * a + d * s + v * b
+clearance_guarantee z a s b u d v rackTop ex ey ez c lam ρ unit hu hd hv clear tilt roll =
+    let hb = abs_le_one_of_sq_le_one b (linarith (over L & unit & square L a & square L s) (reify atoms) found tt) in
+    let angle = abs_le_abs_atan2 a b (linarith (over L & unit & square L s) (reify atoms) found tt) in
+    let ha : abs a ≤ ρ = linarith (over L & angle & roll) (reify atoms) found tt in
+    let ex0 : 𝟘 ≤ ex = linarith (over L & hu & abs-nonneg u) (reify atoms) found tt in
+    let ey0 : 𝟘 ≤ ey = linarith (over L & hd & abs-nonneg d) (reify atoms) found tt in
+    linarith
+      (over L & clear & ex0 ✕ ha & ey0 ✕ tilt & bar_point_height z a s b u d v ex ey ez hu hd hv hb)
+      (reify atoms) found tt
+
+-- The same with the tilt given as an angle, as the simulator reports it.
+pub clearance_guarantee_angles : (z a s b u d v rackTop ex ey ez c t ρ : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → abs u ≤ ex
+    → abs d ≤ ey
+    → abs v ≤ ez
+    → c ≤ z - (rackTop + ez)
+    → abs (arcsin s) ≤ t
+    → abs (atan2 a b) ≤ ρ
+    → rackTop + (c - ey * t - ex * ρ) ≤ z + u * a + d * s + v * b
+clearance_guarantee_angles z a s b u d v rackTop ex ey ez c t ρ unit hu hd hv clear tilt roll =
+    let hs = abs_le_one_of_sq_le_one s (linarith (over L & unit & square L a & square L b) (reify atoms) found tt) in
+    let (lo, up) = of_abs_le s 𝟙 hs in
+    let slope : abs s ≤ t = linarith (over L & tilt & size-≤-arcsin s lo up) (reify atoms) found tt in
+    clearance_guarantee z a s b u d v rackTop ex ey ez c t ρ unit hu hd hv clear slope roll
+
+-- ---- with the project's numbers
+pub trim_split_guarantee_project : (a acc T h z σ e0 uA uB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ h
+    → BEAM_MASS * acc ≡ T - BEAM_MASS * GRAVITY
+    → abs acc ≤ a
+    → abs uA ≤ TRIM_MAX
+    → abs uB ≤ TRIM_MAX
+    → fAo ≡ GRIP_K_Z * (e0 + uA - z + σ * (SPACING + h))
+    → fAi ≡ GRIP_K_Z * (e0 - uA - z + σ * (SPACING - h))
+    → fBi ≡ GRIP_K_Z * (e0 - uB - z - σ * (SPACING - h))
+    → fBo ≡ GRIP_K_Z * (e0 + uB - z - σ * (SPACING + h))
+    → fAo + fAi + fBi + fBo ≡ T
+    → fAo * (neg SPACING - h) + fAi * (neg SPACING + h) + fBi * (SPACING - h) + fBo * (SPACING + h)
+        ≡ 𝟘
+    → abs (fAo + fAi - nat 2943 / nat 100) ≤ nat 375 / nat 10 + nat 3 * a
+trim_split_guarantee_project a acc T h z σ e0 uA uB fAo fAi fBi fBo hh newton hacc shA shB hAo hAi hBi hBo force
+    moment =
+    let (lo, up) =
+      of_abs_le _ _ (
+        trim_split_guarantee BEAM_MASS GRAVITY a acc GRIP_K_Z TRIM_MAX T SPACING h z σ e0 uA uB fAo fAi fBi fBo
+          (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) hh newton hacc shA shB hAo hAi hBi hBo force moment) in
+    abs_le _ _ (linarith (over L & lo) (reify atoms) found tt) (linarith (over L & up) (reify atoms) found tt)
+
+pub clearance_guarantee_project : (z a s b u d v : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → abs u ≤ BEAM_HX
+    → abs d ≤ BEAM_HY
+    → abs v ≤ BEAM_HZ
+    → LIFT_CLEAR - CLEAR_SLACK ≤ z - REST_Z
+    → abs (arcsin s) ≤ LEVEL
+    → abs (atan2 a b) ≤ ROLL
+    → RACK_TOP + nat 29 / nat 10000 ≤ z + u * a + d * s + v * b
+clearance_guarantee_project z a s b u d v unit hu hd hv clear tilt roll =
+    linarith
+      (over L
+        & clearance_guarantee_angles z a s b u d v RACK_TOP BEAM_HX BEAM_HY BEAM_HZ (LIFT_CLEAR - CLEAR_SLACK)
+            LEVEL ROLL unit hu hd hv clear tilt roll)
+      (reify atoms) found tt
+
+-- ---- with measured numbers
+-- MEASURED, NOT ENFORCED: 6.071 m/s² while walking puts the force sum within 36.426 N of the weight, more than half of it.
+pub force_sum_walk_measured : (acc T : R)
+    → BEAM_MASS * acc ≡ T - BEAM_MASS * GRAVITY
+    → abs acc ≤ MEASURED_ACC_WALK / nat 1000
+    → abs (T - nat 5886 / nat 100) ≤ nat 36426 / nat 1000
+force_sum_walk_measured acc T newton hacc =
+    let (lo, up) = of_abs_le _ _ hacc in
+    abs_le _ _ (linarith (over L & newton & lo) (reify atoms) found tt) (linarith (over L & newton & up) (reify atoms) found tt)
+
+-- ENFORCED by the monitor in the carry step: tilt at most 3.3 degrees, roll at most 3.2.
+pub clearance_carry_envelope : (z a s b u d v c : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → abs u ≤ BEAM_HX
+    → abs d ≤ BEAM_HY
+    → abs v ≤ BEAM_HZ
+    → c ≤ z - REST_Z
+    → abs (arcsin s) ≤ ENV_TILT_CARRY / nat 1000 * (π / nat 180)
+    → abs (atan2 a b) ≤ ENV_ROLL_CARRY / nat 1000 * (π / nat 180)
+    → RACK_TOP + (c - nat 766 / nat 10000) ≤ z + u * a + d * s + v * b
+clearance_carry_envelope z a s b u d v c unit hu hd hv clear tilt roll =
+    linarith
+      (over L & π-below
+        & clearance_guarantee_angles z a s b u d v RACK_TOP BEAM_HX BEAM_HY BEAM_HZ c
+            (ENV_TILT_CARRY / nat 1000 * (π / nat 180)) (ENV_ROLL_CARRY / nat 1000 * (π / nat 180))
+            unit hu hd hv clear tilt roll)
+      (reify atoms) found tt
+
+-- What the monitor's envelope does not give: that tilt lowers an end by more than the 50 mm the bar rides at.
+pub carry_envelope_tilt_exceeds_lift_clear :
+    LIFT_CLEAR + nat 24 / nat 1000 < BEAM_HY * (ENV_TILT_CARRY / nat 1000 * (π / nat 180))
+carry_envelope_tilt_exceeds_lift_clear = linarith (over L & π-above) (reify atoms) found tt
+
+-- MEASURED, NOT ENFORCED: midpoints within 44.1 mm of their slots.
+pub split_carry_measured : (T Δ ea eb hA hB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ T
+    → 𝟘 ≤ hA
+    → 𝟘 ≤ hB
+    → abs ea ≤ MEASURED_MID_CARRY / nat 10000
+    → abs eb ≤ MEASURED_MID_CARRY / nat 10000
+    → abs (fAi - fAo) ≤ Δ
+    → abs (fBo - fBi) ≤ Δ
+    → fAo + fAi + fBi + fBo ≡ T
+    → fAo * (neg (SPACING + ea) - hA) + fAi * (neg (SPACING + ea) + hA) + fBi * (SPACING + eb - hB)
+          + fBo * (SPACING + eb + hB)
+        ≡ 𝟘
+    → abs (fAo + fAi - T / nat 2) ≤ (T * (nat 441 / nat 10000) + (hA + hB) * Δ) / (nat 9118 / nat 10000)
+split_carry_measured T Δ ea eb hA hB fAo fAi fBi fBo hT hhA hhB offA offB ownA ownB force moment =
+    linarith
+      (over L
+        & split_guarantee_static T SPACING (MEASURED_MID_CARRY / nat 10000) Δ ea eb hA hB fAo fAi fBi fBo hT
+            (linarith (over L) (reify atoms) found tt) hhA hhB offA offB ownA ownB force moment)
+      (reify atoms) found tt

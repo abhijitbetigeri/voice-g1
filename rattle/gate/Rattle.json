@@ -1,0 +1,5 @@
+{
+  "name": "gate",
+  "version": "0.1.0",
+  "crates": { "gate": { "path": ".", "deps": ["std"] } }
+}

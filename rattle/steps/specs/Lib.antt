@@ -1,0 +1,323 @@
+-- The step decisions of the two-robot carry as mathematics: the definitions of carry/steps.bend, one for one.
+-- The code in src/ is written differently (flat matches and ifs); its `is` clauses say that it computes these.
+from RattleGenerated.Prelude use
+    Bool, List, [], cond, eqb, false, leb, ltb, not, true, ℕ, ◌&&◌, ◌||◌, ◌∷◌, ◌+◌
+use Rattle.steps.types as limits
+from Rattle.steps.types use
+    Step, Approach, Prepare, Reach, Seat, Grip, Lift, Carry, Lower, LetGo, Retreat,
+    Why, Fell, Tipped, NoLineUp, NotSquare, NoSeat, NotClear, NotLevel, NotEven, TooSlow, NoSetDown, OffRack,
+    Grips, Same, Engage, Release, Verdict, Go, Finish, Abort, Watch, AllWell, CallOff,
+    Now, AtApproach, AtReady, AtReach, AtSeat, AtGrip, AtLift, AtCarry, AtLower, AtLetGo, AtRetreat,
+    State, On, Over, Seen,
+    Reading, InApproach, InReady, InReach, InSeat, InGrip, InLift, InCarry, InLower, InLetGo, InRetreat,
+    Broke, LeanOut, HandOut, TiltOut, RateOut, SlipOut, RollOut, Guard, Proceed, Alarm, Outside
+
+-- ---- the watch, asked first in every step
+
+abbrev pub watch : Bool → Bool → Bool → Watch
+watch true _ _ = CallOff Fell
+watch false true true = CallOff Tipped
+watch false true false = AllWell
+watch false false _ = AllWell
+
+-- ---- each step's own rule, before it is turned into a verdict
+
+pub data Outcome : Type 0 where
+  Stay : Outcome
+  Open : Outcome
+  Next : Outcome
+  GiveUp : Why → Outcome
+
+abbrev pub go_if : Bool → Outcome
+go_if true = Next
+go_if false = Stay
+
+abbrev pub go_or_give_up : Bool → Bool → Why → Outcome
+go_or_give_up true _ _ = Next
+go_or_give_up false true why = GiveUp why
+go_or_give_up false false _ = Stay
+
+abbrev pub go_unless : Bool → Bool → Why → Outcome
+go_unless false _ _ = Stay
+go_unless true false _ = Next
+go_unless true true why = GiveUp why
+
+abbrev pub let_go : Bool → Bool → Outcome
+let_go true _ = Next
+let_go false true = Open
+let_go false false = Stay
+
+abbrev pub lift_fault : Bool → Bool → Why
+lift_fault false _ = NotClear
+lift_fault true false = NotLevel
+lift_fault true true = NotEven
+
+abbrev pub outcome : Now → Outcome
+outcome (AtApproach lined_up late) = go_or_give_up lined_up late NoLineUp
+outcome (AtReady turned hands_low late) = go_if (turned && (hands_low || late))
+outcome (AtReach in_place late off_line) = go_unless (in_place || late) off_line NotSquare
+outcome (AtSeat seated late hands_off) = go_unless (seated || late) hands_off NoSeat
+outcome (AtGrip closed) = go_if closed
+outcome (AtLift clear level even steady late) = go_or_give_up (clear && (level && (even && steady))) late (lift_fault clear level)
+outcome (AtCarry at_rack late) = go_or_give_up at_rack late TooSlow
+outcome (AtLower down unloaded settled late) = go_or_give_up (down && (unloaded && settled)) late NoSetDown
+outcome (AtLetGo opened away) = let_go away opened
+outcome (AtRetreat back late on_rack) = go_unless (back || late) (not on_rack) OffRack
+
+abbrev pub step_of : Now → Step
+step_of (AtApproach _ _) = Approach
+step_of (AtReady _ _ _) = Prepare
+step_of (AtReach _ _ _) = Reach
+step_of (AtSeat _ _ _) = Seat
+step_of (AtGrip _) = Grip
+step_of (AtLift _ _ _ _ _) = Lift
+step_of (AtCarry _ _) = Carry
+step_of (AtLower _ _ _ _) = Lower
+step_of (AtLetGo _ _) = LetGo
+step_of (AtRetreat _ _ _) = Retreat
+
+-- Where each step leads, and what happens to the grips on the way.
+abbrev pub onward : Step → Verdict
+onward Approach = Go Prepare Same
+onward Prepare = Go Reach Same
+onward Reach = Go Seat Same
+onward Seat = Go Grip Same
+onward Grip = Go Lift Engage
+onward Lift = Go Carry Same
+onward Carry = Go Lower Same
+onward Lower = Go LetGo Same
+onward LetGo = Go Retreat Release
+onward Retreat = Finish
+
+abbrev pub open_hands : Step → Verdict
+open_hands LetGo = Go LetGo Release
+open_hands s = Go s Same
+
+abbrev pub settle : Outcome → Step → Verdict
+settle Stay s = Go s Same
+settle Open s = open_hands s
+settle Next s = onward s
+settle (GiveUp why) _ = Abort why
+
+abbrev pub decide : Now → Verdict
+decide now = settle (outcome now) (step_of now)
+
+-- ---- the carry as a machine
+
+abbrev pub view : Step → Bool → Bool → Bool → Bool → Bool → Now
+view Approach p q _ _ _ = AtApproach p q
+view Prepare p q r _ _ = AtReady p q r
+view Reach p q r _ _ = AtReach p q r
+view Seat p q r _ _ = AtSeat p q r
+view Grip p _ _ _ _ = AtGrip p
+view Lift p q r u v = AtLift p q r u v
+view Carry p q _ _ _ = AtCarry p q
+view Lower p q r u _ = AtLower p q r u
+view LetGo p q _ _ _ = AtLetGo p q
+view Retreat p q r _ _ = AtRetreat p q r
+
+abbrev pub grips_after : Grips → Bool → Bool
+grips_after Same held = held
+grips_after Engage _ = true
+grips_after Release _ = false
+
+abbrev pub act_on : Verdict → Bool → State
+act_on (Go to grips) held = On to (grips_after grips held)
+act_on Finish _ = Over false
+act_on (Abort _) _ = Over false
+
+abbrev pub after_watch : Watch → Verdict → Bool → State
+after_watch AllWell verdict held = act_on verdict held
+after_watch (CallOff _) _ _ = Over false
+
+abbrev pub tick : State → Seen → State
+tick (On s held) k = after_watch (watch k.fallen held k.tipping) (decide (view s k.p k.q k.r k.u k.v)) held
+tick (Over held) _ = Over held
+
+abbrev pub run : List Seen → State → State
+run [] st = st
+run (k ∷ rest) st = run rest (tick st k)
+
+-- ---- the words the laws are stated with
+
+abbrev pub rank : Step → ℕ
+rank Approach = 0
+rank Prepare = 1
+rank Reach = 2
+rank Seat = 3
+rank Grip = 4
+rank Lift = 5
+rank Carry = 6
+rank Lower = 7
+rank LetGo = 8
+rank Retreat = 9
+
+abbrev pub same_or_next : ℕ → ℕ → Bool
+same_or_next a b = eqb b a || eqb b (1 + a)
+
+abbrev pub in_order : Step → Verdict → Bool
+in_order s (Go to _) = same_or_next (rank s) (rank to)
+in_order s Finish = eqb (rank s) 9
+in_order _ (Abort _) = true
+
+abbrev pub goes_to : Verdict → Step → Bool
+goes_to (Go to _) s = eqb (rank to) (rank s)
+goes_to Finish _ = false
+goes_to (Abort _) _ = false
+
+abbrev pub calls_off : Verdict → Bool
+calls_off (Go _ _) = false
+calls_off Finish = false
+calls_off (Abort _) = true
+
+abbrev pub finishes : Verdict → Bool
+finishes (Go _ _) = false
+finishes Finish = true
+finishes (Abort _) = false
+
+abbrev pub is_engage : Grips → Bool
+is_engage Engage = true
+is_engage Same = false
+is_engage Release = false
+
+abbrev pub is_release : Grips → Bool
+is_release Release = true
+is_release Same = false
+is_release Engage = false
+
+abbrev pub engages : Verdict → Bool
+engages (Go _ grips) = is_engage grips
+engages Finish = false
+engages (Abort _) = false
+
+abbrev pub releases : Verdict → Bool
+releases (Go _ grips) = is_release grips
+releases Finish = false
+releases (Abort _) = false
+
+-- The grips are engaged only in lift, carry, lower and let go.
+abbrev pub ok_at : Step → Bool → Bool
+ok_at Approach held = not held
+ok_at Prepare held = not held
+ok_at Reach held = not held
+ok_at Seat held = not held
+ok_at Grip held = not held
+ok_at Lift _ = true
+ok_at Carry _ = true
+ok_at Lower _ = true
+ok_at LetGo _ = true
+ok_at Retreat held = not held
+
+abbrev pub grips_ok : State → Bool
+grips_ok (On s held) = ok_at s held
+grips_ok (Over held) = not held
+
+-- ---- the raw layer: readings in, facts out. The thresholds are written once, in src/lib.rt.
+
+abbrev pub facts_of : Reading → Now
+facts_of (InApproach fore_a side_a yaw_a fore_b side_b yaw_b ticks) =
+  AtApproach ((ltb fore_a limits.APPROACH_FORE && (ltb side_a limits.APPROACH_SIDE && ltb yaw_a limits.APPROACH_YAW)) && (ltb fore_b limits.APPROACH_FORE && (ltb side_b limits.APPROACH_SIDE && ltb yaw_b limits.APPROACH_YAW))) (leb limits.APPROACH_LATE ticks)
+facts_of (InReady hands ticks) = AtReady (leb limits.READY_TURNED ticks) (ltb hands limits.READY_HANDS) (leb limits.READY_LATE ticks)
+facts_of (InReach fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks) =
+  AtReach ((ltb fore_a limits.REACH_FORE && (ltb side_a limits.REACH_SIDE && ltb yaw_a limits.REACH_YAW)) && (ltb fore_b limits.REACH_FORE && (ltb side_b limits.REACH_SIDE && ltb yaw_b limits.REACH_YAW))) (leb limits.REACH_LATE ticks) (ltb limits.REACH_OFF off_a || ltb limits.REACH_OFF off_b)
+facts_of (InSeat hands far side_a yaw_a side_b yaw_b ticks) =
+  AtSeat (ltb hands limits.SEAT_HANDS && ((ltb side_a limits.SEAT_SIDE && ltb yaw_a limits.SEAT_SQUARE) && ((ltb side_b limits.SEAT_SIDE && ltb yaw_b limits.SEAT_SQUARE) && leb limits.SEAT_MIN ticks))) (leb limits.SEAT_LATE ticks) (ltb limits.SEAT_FAR far)
+facts_of (InGrip ticks) = AtGrip (leb limits.GRIP_CLOSED ticks)
+facts_of (InLift clear tilt roll share_a share_b hold ticks) =
+  AtLift (ltb limits.LIFT_CLEAR clear) (ltb tilt limits.LIFT_TILT && ltb roll limits.LIFT_ROLL) (ltb share_a limits.LIFT_SHARE && ltb share_b limits.LIFT_SHARE) (leb limits.LIFT_HOLD hold) (leb limits.LIFT_LATE ticks)
+facts_of (InCarry left bar ticks) = AtCarry (leb left limits.CARRY_LEFT && (ltb bar limits.CARRY_BAR && leb limits.CARRY_MIN ticks)) (leb limits.CARRY_LATE ticks)
+facts_of (InLower up load bar roll rest ticks) =
+  AtLower (ltb up limits.LOWER_UP && (ltb bar limits.LOWER_BAR && ltb roll limits.LOWER_ROLL)) (ltb load limits.LOWER_LOAD) (leb limits.LOWER_REST rest) (leb limits.LOWER_LATE ticks)
+facts_of (InLetGo ticks) = AtLetGo (leb limits.LETGO_OPENED ticks) (leb limits.LETGO_AWAY ticks)
+facts_of (InRetreat ahead_a ahead_b over bar ticks) =
+  AtRetreat ((ltb ahead_a limits.RETREAT_AHEAD && ltb ahead_b limits.RETREAT_AHEAD) && leb limits.RETREAT_MIN ticks) (leb limits.RETREAT_LATE ticks) (ltb 0 over && ltb bar limits.RETREAT_BAR)
+
+abbrev pub lower_check : ℕ → ℕ → ℕ → ℕ → Bool
+lower_check up load bar roll = (ltb up limits.LOWER_UP && (ltb bar limits.LOWER_BAR && ltb roll limits.LOWER_ROLL)) && ltb load limits.LOWER_LOAD
+
+abbrev pub step_in : Reading → Step
+step_in (InApproach _ _ _ _ _ _ _) = Approach
+step_in (InReady _ _) = Prepare
+step_in (InReach _ _ _ _ _ _ _ _ _) = Reach
+step_in (InSeat _ _ _ _ _ _ _) = Seat
+step_in (InGrip _) = Grip
+step_in (InLift _ _ _ _ _ _ _) = Lift
+step_in (InCarry _ _ _) = Carry
+step_in (InLower _ _ _ _ _ _) = Lower
+step_in (InLetGo _) = LetGo
+step_in (InRetreat _ _ _ _ _) = Retreat
+
+abbrev pub watch_raw : ℕ → ℕ → ℕ → ℕ → Watch
+watch_raw down grips lean_a lean_b = watch (ltb 0 down) (ltb 0 grips) (ltb limits.TIP_LEAN lean_a || ltb limits.TIP_LEAN lean_b)
+
+-- ---- the monitor
+
+abbrev pub monitored : Step → Bool
+monitored Lift = true
+monitored Carry = true
+monitored Lower = true
+monitored _ = false
+
+abbrev pub watches_roll : Step → Bool
+watches_roll Carry = true
+watches_roll _ = false
+
+abbrev pub lean_max : Step → ℕ
+lean_max Lift = limits.MON_LEAN_LIFT
+lean_max Carry = limits.MON_LEAN_CARRY
+lean_max Lower = limits.MON_LEAN_LOWER
+lean_max _ = limits.NO_LIMIT
+
+abbrev pub hand_max : Step → ℕ
+hand_max Lift = limits.MON_HAND_LIFT
+hand_max Carry = limits.MON_HAND_CARRY
+hand_max Lower = limits.MON_HAND_LOWER
+hand_max _ = limits.NO_LIMIT
+
+abbrev pub tilt_max : Step → ℕ
+tilt_max Lift = limits.MON_TILT_LIFT
+tilt_max Carry = limits.MON_TILT_CARRY
+tilt_max Lower = limits.MON_TILT_LOWER
+tilt_max _ = limits.NO_LIMIT
+
+abbrev pub rate_max : Step → ℕ
+rate_max Lift = limits.MON_RATE_LIFT
+rate_max Carry = limits.MON_RATE_CARRY
+rate_max Lower = limits.MON_RATE_LOWER
+rate_max _ = limits.NO_LIMIT
+
+abbrev pub slip_max : Step → ℕ
+slip_max Lift = limits.MON_SLIP_LIFT
+slip_max Carry = limits.MON_SLIP_CARRY
+slip_max Lower = limits.MON_SLIP_LOWER
+slip_max _ = limits.NO_LIMIT
+
+abbrev pub or_else : Bool → Broke → Guard → Guard
+or_else true b _ = Outside b
+or_else false _ rest = rest
+
+abbrev pub envelope : Bool → Bool → Bool → Bool → Bool → Bool → Guard
+envelope lean_out hand_out tilt_out rate_out slip_out roll_out =
+  or_else lean_out LeanOut (or_else hand_out HandOut (or_else tilt_out TiltOut (or_else rate_out RateOut (or_else slip_out SlipOut (or_else roll_out RollOut Proceed)))))
+
+abbrev pub guard : Watch → Bool → Guard → Guard
+guard (CallOff why) _ _ = Alarm why
+guard AllWell on e = cond on e Proceed
+
+abbrev pub guard_raw : Step → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → ℕ → Guard
+guard_raw s down grips lean_a lean_b hand tilt rate slip roll =
+  guard (watch_raw down grips lean_a lean_b) (monitored s && ltb 0 grips)
+    (envelope (ltb (lean_max s) lean_a || ltb (lean_max s) lean_b) (ltb (hand_max s) hand) (ltb (tilt_max s) tilt) (ltb (rate_max s) rate) (ltb (slip_max s) slip) (watches_roll s && ltb limits.MON_ROLL_CARRY roll))
+
+abbrev pub stops : Watch → Bool
+stops AllWell = false
+stops (CallOff _) = true
+
+abbrev pub ends : Guard → Bool
+ends Proceed = false
+ends (Alarm _) = true
+ends (Outside _) = true
+
+abbrev pub of_watch : Watch → Guard
+of_watch AllWell = Proceed
+of_watch (CallOff why) = Alarm why

@@ -1,0 +1,700 @@
+-- Written by gen_cosine.py. The cosine just below and just above π/2, by 28 terms of its series, each step rounded outward.
+from geometry.RealField use L, below-self
+from reals.Analysis.Series use divided, divided-suc, divided-zero, next, partial, partial-suc, partial-zero
+from reals.Analysis.Trig use cos, cos_remainder, wave, wave-one, wave-zero, wave_step
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_archimedean, ℝ_complete, ℝ_field
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌<◌, In
+from reals_classical.Classical use ◌⁻¹
+from solver.Linarith use found, linarith, over, ◌&◌
+from solver.Ring use atoms
+from std.Path use ap, ◌≡◌
+
+infixl 70 ◌/◌
+abbrev ◌/◌ : ℝ → ℝ → ℝ
+x / y = x * y ⁻¹
+
+abbrev D : ℝ
+D = whole 10000000000000000000000000000000000
+
+-- the signs of the series
+wave0 : rat {R = ℝ} (wave 0) ≡ 𝟘
+wave0 = wave-zero
+
+wave1 : rat {R = ℝ} (wave 1) ≡ 𝟙
+wave1 = wave-one
+
+wave2 : rat {R = ℝ} (wave 2) ≡ 𝟘
+wave2 = linarith (over L & wave_step {R = ℝ} 0 & wave0) (reify atoms) found tt
+
+wave3 : rat {R = ℝ} (wave 3) ≡ neg 𝟙
+wave3 = linarith (over L & wave_step {R = ℝ} 1 & wave1) (reify atoms) found tt
+
+wave4 : rat {R = ℝ} (wave 4) ≡ 𝟘
+wave4 = linarith (over L & wave_step {R = ℝ} 2 & wave2) (reify atoms) found tt
+
+wave5 : rat {R = ℝ} (wave 5) ≡ 𝟙
+wave5 = linarith (over L & wave_step {R = ℝ} 3 & wave3) (reify atoms) found tt
+
+wave6 : rat {R = ℝ} (wave 6) ≡ 𝟘
+wave6 = linarith (over L & wave_step {R = ℝ} 4 & wave4) (reify atoms) found tt
+
+wave7 : rat {R = ℝ} (wave 7) ≡ neg 𝟙
+wave7 = linarith (over L & wave_step {R = ℝ} 5 & wave5) (reify atoms) found tt
+
+wave8 : rat {R = ℝ} (wave 8) ≡ 𝟘
+wave8 = linarith (over L & wave_step {R = ℝ} 6 & wave6) (reify atoms) found tt
+
+wave9 : rat {R = ℝ} (wave 9) ≡ 𝟙
+wave9 = linarith (over L & wave_step {R = ℝ} 7 & wave7) (reify atoms) found tt
+
+wave10 : rat {R = ℝ} (wave 10) ≡ 𝟘
+wave10 = linarith (over L & wave_step {R = ℝ} 8 & wave8) (reify atoms) found tt
+
+wave11 : rat {R = ℝ} (wave 11) ≡ neg 𝟙
+wave11 = linarith (over L & wave_step {R = ℝ} 9 & wave9) (reify atoms) found tt
+
+wave12 : rat {R = ℝ} (wave 12) ≡ 𝟘
+wave12 = linarith (over L & wave_step {R = ℝ} 10 & wave10) (reify atoms) found tt
+
+wave13 : rat {R = ℝ} (wave 13) ≡ 𝟙
+wave13 = linarith (over L & wave_step {R = ℝ} 11 & wave11) (reify atoms) found tt
+
+wave14 : rat {R = ℝ} (wave 14) ≡ 𝟘
+wave14 = linarith (over L & wave_step {R = ℝ} 12 & wave12) (reify atoms) found tt
+
+wave15 : rat {R = ℝ} (wave 15) ≡ neg 𝟙
+wave15 = linarith (over L & wave_step {R = ℝ} 13 & wave13) (reify atoms) found tt
+
+wave16 : rat {R = ℝ} (wave 16) ≡ 𝟘
+wave16 = linarith (over L & wave_step {R = ℝ} 14 & wave14) (reify atoms) found tt
+
+wave17 : rat {R = ℝ} (wave 17) ≡ 𝟙
+wave17 = linarith (over L & wave_step {R = ℝ} 15 & wave15) (reify atoms) found tt
+
+wave18 : rat {R = ℝ} (wave 18) ≡ 𝟘
+wave18 = linarith (over L & wave_step {R = ℝ} 16 & wave16) (reify atoms) found tt
+
+wave19 : rat {R = ℝ} (wave 19) ≡ neg 𝟙
+wave19 = linarith (over L & wave_step {R = ℝ} 17 & wave17) (reify atoms) found tt
+
+wave20 : rat {R = ℝ} (wave 20) ≡ 𝟘
+wave20 = linarith (over L & wave_step {R = ℝ} 18 & wave18) (reify atoms) found tt
+
+wave21 : rat {R = ℝ} (wave 21) ≡ 𝟙
+wave21 = linarith (over L & wave_step {R = ℝ} 19 & wave19) (reify atoms) found tt
+
+wave22 : rat {R = ℝ} (wave 22) ≡ 𝟘
+wave22 = linarith (over L & wave_step {R = ℝ} 20 & wave20) (reify atoms) found tt
+
+wave23 : rat {R = ℝ} (wave 23) ≡ neg 𝟙
+wave23 = linarith (over L & wave_step {R = ℝ} 21 & wave21) (reify atoms) found tt
+
+wave24 : rat {R = ℝ} (wave 24) ≡ 𝟘
+wave24 = linarith (over L & wave_step {R = ℝ} 22 & wave22) (reify atoms) found tt
+
+wave25 : rat {R = ℝ} (wave 25) ≡ 𝟙
+wave25 = linarith (over L & wave_step {R = ℝ} 23 & wave23) (reify atoms) found tt
+
+wave26 : rat {R = ℝ} (wave 26) ≡ 𝟘
+wave26 = linarith (over L & wave_step {R = ℝ} 24 & wave24) (reify atoms) found tt
+
+wave27 : rat {R = ℝ} (wave 27) ≡ neg 𝟙
+wave27 = linarith (over L & wave_step {R = ℝ} 25 & wave25) (reify atoms) found tt
+
+wave28 : rat {R = ℝ} (wave 28) ≡ 𝟘
+wave28 = linarith (over L & wave_step {R = ℝ} 26 & wave26) (reify atoms) found tt
+
+abbrev pub low : ℝ
+low = whole 157079632679489661923 / whole 100000000000000000000
+
+low-t0 : In (𝟙) (𝟙) (divided 0 low)
+low-t0 =
+    (linarith (over L & divided-zero low) (reify atoms) found tt,
+      linarith (over L & divided-zero low) (reify atoms) found tt)
+
+low-s0 : In (𝟘) (𝟘) (partial (next wave) 0 low)
+low-s0 =
+    (linarith (over L & partial-zero (next wave) low) (reify atoms) found tt,
+      linarith (over L & partial-zero (next wave) low) (reify atoms) found tt)
+
+low-t1 : In (whole 15707963267948966192300000000000000 / D) (whole 15707963267948966192300000000000000 / D) (divided 1 low)
+low-t1 =
+    (linarith (over L & divided-suc 0 low & low-t0.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 0 low & low-t0.1) (reify atoms) found tt)
+
+low-s1 : In (whole 10000000000000000000000000000000000 / D) (whole 10000000000000000000000000000000000 / D) (partial (next wave) 1 low)
+low-s1 =
+    (linarith (over L & partial-suc (next wave) 0 low & ap (◌* divided 0 low) wave1 & low-s0.0 & low-s0.1 & low-t0.0 & low-t0.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 0 low & ap (◌* divided 0 low) wave1 & low-s0.0 & low-s0.1 & low-t0.0 & low-t0.1) (reify atoms) found tt)
+
+low-t2 : In (whole 12337005501361698273522352666116418 / D) (whole 12337005501361698273522352666116419 / D) (divided 2 low)
+low-t2 =
+    (linarith (over L & divided-suc 1 low & low-t1.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 1 low & low-t1.1) (reify atoms) found tt)
+
+low-s2 : In (whole 10000000000000000000000000000000000 / D) (whole 10000000000000000000000000000000000 / D) (partial (next wave) 2 low)
+low-s2 =
+    (linarith (over L & partial-suc (next wave) 1 low & ap (◌* divided 1 low) wave2 & low-s1.0 & low-s1.1 & low-t1.0 & low-t1.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 1 low & ap (◌* divided 1 low) wave2 & low-s1.0 & low-s1.1 & low-t1.0 & low-t1.1) (reify atoms) found tt)
+
+low-t3 : In (whole 6459640975062462536541259921948740 / D) (whole 6459640975062462536541259921948741 / D) (divided 3 low)
+low-t3 =
+    (linarith (over L & divided-suc 2 low & low-t2.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 2 low & low-t2.1) (reify atoms) found tt)
+
+low-s3 : In (neg (whole 2337005501361698273522352666116419) / D) (neg (whole 2337005501361698273522352666116418) / D) (partial (next wave) 3 low)
+low-s3 =
+    (linarith (over L & partial-suc (next wave) 2 low & ap (◌* divided 2 low) wave3 & low-s2.0 & low-s2.1 & low-t2.0 & low-t2.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 2 low & ap (◌* divided 2 low) wave3 & low-s2.0 & low-s2.1 & low-t2.0 & low-t2.1) (reify atoms) found tt)
+
+low-t4 : In (whole 2536695079010480136357096010295826 / D) (whole 2536695079010480136357096010295827 / D) (divided 4 low)
+low-t4 =
+    (linarith (over L & divided-suc 3 low & low-t3.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 3 low & low-t3.1) (reify atoms) found tt)
+
+low-s4 : In (neg (whole 2337005501361698273522352666116419) / D) (neg (whole 2337005501361698273522352666116418) / D) (partial (next wave) 4 low)
+low-s4 =
+    (linarith (over L & partial-suc (next wave) 3 low & ap (◌* divided 3 low) wave4 & low-s3.0 & low-s3.1 & low-t3.0 & low-t3.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 3 low & ap (◌* divided 3 low) wave4 & low-s3.0 & low-s3.1 & low-t3.0 & low-t3.1) (reify atoms) found tt)
+
+low-t5 : In (whole 796926262461670451201702766226253 / D) (whole 796926262461670451201702766226254 / D) (divided 5 low)
+low-t5 =
+    (linarith (over L & divided-suc 4 low & low-t4.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 4 low & low-t4.1) (reify atoms) found tt)
+
+low-s5 : In (whole 199689577648781862834743344179407 / D) (whole 199689577648781862834743344179409 / D) (partial (next wave) 5 low)
+low-s5 =
+    (linarith (over L & partial-suc (next wave) 4 low & ap (◌* divided 4 low) wave5 & low-s4.0 & low-s4.1 & low-t4.0 & low-t4.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 4 low & ap (◌* divided 4 low) wave5 & low-s4.0 & low-s4.1 & low-t4.0 & low-t4.1) (reify atoms) found tt)
+
+low-t6 : In (whole 208634807633529608729463081541809 / D) (whole 208634807633529608729463081541810 / D) (divided 6 low)
+low-t6 =
+    (linarith (over L & divided-suc 5 low & low-t5.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 5 low & low-t5.1) (reify atoms) found tt)
+
+low-s6 : In (whole 199689577648781862834743344179407 / D) (whole 199689577648781862834743344179409 / D) (partial (next wave) 6 low)
+low-s6 =
+    (linarith (over L & partial-suc (next wave) 5 low & ap (◌* divided 5 low) wave6 & low-s5.0 & low-s5.1 & low-t5.0 & low-t5.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 5 low & ap (◌* divided 5 low) wave6 & low-s5.0 & low-s5.1 & low-t5.0 & low-t5.1) (reify atoms) found tt)
+
+low-t7 : In (whole 46817541353186881006578888458523 / D) (whole 46817541353186881006578888458525 / D) (divided 7 low)
+low-t7 =
+    (linarith (over L & divided-suc 6 low & low-t6.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 6 low & low-t6.1) (reify atoms) found tt)
+
+low-s7 : In (neg (whole 8945229984747745894719737362403) / D) (neg (whole 8945229984747745894719737362400) / D) (partial (next wave) 7 low)
+low-s7 =
+    (linarith (over L & partial-suc (next wave) 6 low & ap (◌* divided 6 low) wave7 & low-s6.0 & low-s6.1 & low-t6.0 & low-t6.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 6 low & ap (◌* divided 6 low) wave7 & low-s6.0 & low-s6.1 & low-t6.0 & low-t6.1) (reify atoms) found tt)
+
+low-t8 : In (whole 9192602748394265802355283864791 / D) (whole 9192602748394265802355283864792 / D) (divided 8 low)
+low-t8 =
+    (linarith (over L & divided-suc 7 low & low-t7.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 7 low & low-t7.1) (reify atoms) found tt)
+
+low-s8 : In (neg (whole 8945229984747745894719737362403) / D) (neg (whole 8945229984747745894719737362400) / D) (partial (next wave) 8 low)
+low-s8 =
+    (linarith (over L & partial-suc (next wave) 7 low & ap (◌* divided 7 low) wave8 & low-s7.0 & low-s7.1 & low-t7.0 & low-t7.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 7 low & ap (◌* divided 7 low) wave8 & low-s7.0 & low-s7.1 & low-t7.0 & low-t7.1) (reify atoms) found tt)
+
+low-t9 : In (whole 1604411847873598218714458915434 / D) (whole 1604411847873598218714458915435 / D) (divided 9 low)
+low-t9 =
+    (linarith (over L & divided-suc 8 low & low-t8.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 8 low & low-t8.1) (reify atoms) found tt)
+
+low-s9 : In (whole 247372763646519907635546502388 / D) (whole 247372763646519907635546502392 / D) (partial (next wave) 9 low)
+low-s9 =
+    (linarith (over L & partial-suc (next wave) 8 low & ap (◌* divided 8 low) wave9 & low-s8.0 & low-s8.1 & low-t8.0 & low-t8.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 8 low & ap (◌* divided 8 low) wave9 & low-s8.0 & low-s8.1 & low-t8.0 & low-t8.1) (reify atoms) found tt)
+
+low-t10 : In (whole 252020423730606054808409679587 / D) (whole 252020423730606054808409679588 / D) (divided 10 low)
+low-t10 =
+    (linarith (over L & divided-suc 9 low & low-t9.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 9 low & low-t9.1) (reify atoms) found tt)
+
+low-s10 : In (whole 247372763646519907635546502388 / D) (whole 247372763646519907635546502392 / D) (partial (next wave) 10 low)
+low-s10 =
+    (linarith (over L & partial-suc (next wave) 9 low & ap (◌* divided 9 low) wave10 & low-s9.0 & low-s9.1 & low-t9.0 & low-t9.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 9 low & ap (◌* divided 9 low) wave10 & low-s9.0 & low-s9.1 & low-t9.0 & low-t9.1) (reify atoms) found tt)
+
+low-t11 : In (whole 35988432352120853404252306894 / D) (whole 35988432352120853404252306896 / D) (divided 11 low)
+low-t11 =
+    (linarith (over L & divided-suc 10 low & low-t10.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 10 low & low-t10.1) (reify atoms) found tt)
+
+low-s11 : In (neg (whole 4647660084086147172863177200) / D) (neg (whole 4647660084086147172863177195) / D) (partial (next wave) 11 low)
+low-s11 =
+    (linarith (over L & partial-suc (next wave) 10 low & ap (◌* divided 10 low) wave11 & low-s10.0 & low-s10.1 & low-t10.0 & low-t10.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 10 low & ap (◌* divided 10 low) wave11 & low-s10.0 & low-s10.1 & low-t10.0 & low-t10.1) (reify atoms) found tt)
+
+low-t12 : In (whole 4710874778818171503622711644 / D) (whole 4710874778818171503622711646 / D) (divided 12 low)
+low-t12 =
+    (linarith (over L & divided-suc 11 low & low-t11.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 11 low & low-t11.1) (reify atoms) found tt)
+
+low-s12 : In (neg (whole 4647660084086147172863177200) / D) (neg (whole 4647660084086147172863177195) / D) (partial (next wave) 12 low)
+low-s12 =
+    (linarith (over L & partial-suc (next wave) 11 low & ap (◌* divided 11 low) wave12 & low-s11.0 & low-s11.1 & low-t11.0 & low-t11.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 11 low & ap (◌* divided 11 low) wave12 & low-s11.0 & low-s11.1 & low-t11.0 & low-t11.1) (reify atoms) found tt)
+
+low-t13 : In (whole 569217292196792681171299206 / D) (whole 569217292196792681171299207 / D) (divided 13 low)
+low-t13 =
+    (linarith (over L & divided-suc 12 low & low-t12.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 12 low & low-t12.1) (reify atoms) found tt)
+
+low-s13 : In (whole 63214694732024330759534444 / D) (whole 63214694732024330759534451 / D) (partial (next wave) 13 low)
+low-s13 =
+    (linarith (over L & partial-suc (next wave) 12 low & ap (◌* divided 12 low) wave13 & low-s12.0 & low-s12.1 & low-t12.0 & low-t12.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 12 low & ap (◌* divided 12 low) wave13 & low-s12.0 & low-s12.1 & low-t12.0 & low-t12.1) (reify atoms) found tt)
+
+low-t14 : In (whole 63866030837918522410146552 / D) (whole 63866030837918522410146553 / D) (divided 14 low)
+low-t14 =
+    (linarith (over L & divided-suc 13 low & low-t13.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 13 low & low-t13.1) (reify atoms) found tt)
+
+low-s14 : In (whole 63214694732024330759534444 / D) (whole 63214694732024330759534451 / D) (partial (next wave) 14 low)
+low-s14 =
+    (linarith (over L & partial-suc (next wave) 13 low & ap (◌* divided 13 low) wave14 & low-s13.0 & low-s13.1 & low-t13.0 & low-t13.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 13 low & ap (◌* divided 13 low) wave14 & low-s13.0 & low-s13.1 & low-t13.0 & low-t13.1) (reify atoms) found tt)
+
+low-t15 : In (whole 6688035109811467232393815 / D) (whole 6688035109811467232393816 / D) (divided 15 low)
+low-t15 =
+    (linarith (over L & divided-suc 14 low & low-t14.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 14 low & low-t14.1) (reify atoms) found tt)
+
+low-s15 : In (neg (whole 651336105894191650612109) / D) (neg (whole 651336105894191650612101) / D) (partial (next wave) 15 low)
+low-s15 =
+    (linarith (over L & partial-suc (next wave) 14 low & ap (◌* divided 14 low) wave15 & low-s14.0 & low-s14.1 & low-t14.0 & low-t14.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 14 low & ap (◌* divided 14 low) wave15 & low-s14.0 & low-s14.1 & low-t14.0 & low-t14.1) (reify atoms) found tt)
+
+low-t16 : In (whole 656596311497947236212141 / D) (whole 656596311497947236212142 / D) (divided 16 low)
+low-t16 =
+    (linarith (over L & divided-suc 15 low & low-t15.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 15 low & low-t15.1) (reify atoms) found tt)
+
+low-s16 : In (neg (whole 651336105894191650612109) / D) (neg (whole 651336105894191650612101) / D) (partial (next wave) 16 low)
+low-s16 =
+    (linarith (over L & partial-suc (next wave) 15 low & ap (◌* divided 15 low) wave16 & low-s15.0 & low-s15.1 & low-t15.0 & low-t15.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 15 low & ap (◌* divided 15 low) wave16 & low-s15.0 & low-s15.1 & low-t15.0 & low-t15.1) (reify atoms) found tt)
+
+low-t17 : In (whole 60669357311061956670146 / D) (whole 60669357311061956670147 / D) (divided 17 low)
+low-t17 =
+    (linarith (over L & divided-suc 16 low & low-t16.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 16 low & low-t16.1) (reify atoms) found tt)
+
+low-s17 : In (whole 5260205603755585600032 / D) (whole 5260205603755585600041 / D) (partial (next wave) 17 low)
+low-s17 =
+    (linarith (over L & partial-suc (next wave) 16 low & ap (◌* divided 16 low) wave17 & low-s16.0 & low-s16.1 & low-t16.0 & low-t16.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 16 low & ap (◌* divided 16 low) wave17 & low-s16.0 & low-s16.1 & low-t16.0 & low-t16.1) (reify atoms) found tt)
+
+low-t18 : In (whole 5294400200734623761847 / D) (whole 5294400200734623761848 / D) (divided 18 low)
+low-t18 =
+    (linarith (over L & divided-suc 17 low & low-t17.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 17 low & low-t17.1) (reify atoms) found tt)
+
+low-s18 : In (whole 5260205603755585600032 / D) (whole 5260205603755585600041 / D) (partial (next wave) 18 low)
+low-s18 =
+    (linarith (over L & partial-suc (next wave) 17 low & ap (◌* divided 17 low) wave18 & low-s17.0 & low-s17.1 & low-t17.0 & low-t17.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 17 low & ap (◌* divided 17 low) wave18 & low-s17.0 & low-s17.1 & low-t17.0 & low-t17.1) (reify atoms) found tt)
+
+low-t19 : In (whole 437706546731374227711 / D) (whole 437706546731374227712 / D) (divided 19 low)
+low-t19 =
+    (linarith (over L & divided-suc 18 low & low-t18.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 18 low & low-t18.1) (reify atoms) found tt)
+
+low-s19 : In (neg (whole 34194596979038161816) / D) (neg (whole 34194596979038161806) / D) (partial (next wave) 19 low)
+low-s19 =
+    (linarith (over L & partial-suc (next wave) 18 low & ap (◌* divided 18 low) wave19 & low-s18.0 & low-s18.1 & low-t18.0 & low-t18.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 18 low & ap (◌* divided 18 low) wave19 & low-s18.0 & low-s18.1 & low-t18.0 & low-t18.1) (reify atoms) found tt)
+
+low-t20 : In (whole 34377391790986070001 / D) (whole 34377391790986070002 / D) (divided 20 low)
+low-t20 =
+    (linarith (over L & divided-suc 19 low & low-t19.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 19 low & low-t19.1) (reify atoms) found tt)
+
+low-s20 : In (neg (whole 34194596979038161816) / D) (neg (whole 34194596979038161806) / D) (partial (next wave) 20 low)
+low-s20 =
+    (linarith (over L & partial-suc (next wave) 19 low & ap (◌* divided 19 low) wave20 & low-s19.0 & low-s19.1 & low-t19.0 & low-t19.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 19 low & ap (◌* divided 19 low) wave20 & low-s19.0 & low-s19.1 & low-t19.0 & low-t19.1) (reify atoms) found tt)
+
+low-t21 : In (whole 2571422892860473866 / D) (whole 2571422892860473867 / D) (divided 21 low)
+low-t21 =
+    (linarith (over L & divided-suc 20 low & low-t20.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 20 low & low-t20.1) (reify atoms) found tt)
+
+low-s21 : In (whole 182794811947908185 / D) (whole 182794811947908196 / D) (partial (next wave) 21 low)
+low-s21 =
+    (linarith (over L & partial-suc (next wave) 20 low & ap (◌* divided 20 low) wave21 & low-s20.0 & low-s20.1 & low-t20.0 & low-t20.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 20 low & ap (◌* divided 20 low) wave21 & low-s20.0 & low-s20.1 & low-t20.0 & low-t20.1) (reify atoms) found tt)
+
+low-t22 : In (whole 183599165215524515 / D) (whole 183599165215524516 / D) (divided 22 low)
+low-t22 =
+    (linarith (over L & divided-suc 21 low & low-t21.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 21 low & low-t21.1) (reify atoms) found tt)
+
+low-s22 : In (whole 182794811947908185 / D) (whole 182794811947908196 / D) (partial (next wave) 22 low)
+low-s22 =
+    (linarith (over L & partial-suc (next wave) 21 low & ap (◌* divided 21 low) wave22 & low-s21.0 & low-s21.1 & low-t21.0 & low-t21.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 21 low & ap (◌* divided 21 low) wave22 & low-s21.0 & low-s21.1 & low-t21.0 & low-t21.1) (reify atoms) found tt)
+
+low-t23 : In (whole 12538995405354576 / D) (whole 12538995405354577 / D) (divided 23 low)
+low-t23 =
+    (linarith (over L & divided-suc 22 low & low-t22.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 22 low & low-t22.1) (reify atoms) found tt)
+
+low-s23 : In (neg (whole 804353267616331) / D) (neg (whole 804353267616319) / D) (partial (next wave) 23 low)
+low-s23 =
+    (linarith (over L & partial-suc (next wave) 22 low & ap (◌* divided 22 low) wave23 & low-s22.0 & low-s22.1 & low-t22.0 & low-t22.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 22 low & ap (◌* divided 22 low) wave23 & low-s22.0 & low-s22.1 & low-t22.0 & low-t22.1) (reify atoms) found tt)
+
+low-t24 : In (whole 820675330184543 / D) (whole 820675330184544 / D) (divided 24 low)
+low-t24 =
+    (linarith (over L & divided-suc 23 low & low-t23.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 23 low & low-t23.1) (reify atoms) found tt)
+
+low-s24 : In (neg (whole 804353267616331) / D) (neg (whole 804353267616319) / D) (partial (next wave) 24 low)
+low-s24 =
+    (linarith (over L & partial-suc (next wave) 23 low & ap (◌* divided 23 low) wave24 & low-s23.0 & low-s23.1 & low-t23.0 & low-t23.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 23 low & ap (◌* divided 23 low) wave24 & low-s23.0 & low-s23.1 & low-t23.0 & low-t23.1) (reify atoms) found tt)
+
+low-t25 : In (whole 51564551765802 / D) (whole 51564551765803 / D) (divided 25 low)
+low-t25 =
+    (linarith (over L & divided-suc 24 low & low-t24.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 24 low & low-t24.1) (reify atoms) found tt)
+
+low-s25 : In (whole 16322062568212 / D) (whole 16322062568225 / D) (partial (next wave) 25 low)
+low-s25 =
+    (linarith (over L & partial-suc (next wave) 24 low & ap (◌* divided 24 low) wave25 & low-s24.0 & low-s24.1 & low-t24.0 & low-t24.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 24 low & ap (◌* divided 24 low) wave25 & low-s24.0 & low-s24.1 & low-t24.0 & low-t24.1) (reify atoms) found tt)
+
+low-t26 : In (whole 3115284942559 / D) (whole 3115284942560 / D) (divided 26 low)
+low-t26 =
+    (linarith (over L & divided-suc 25 low & low-t25.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 25 low & low-t25.1) (reify atoms) found tt)
+
+low-s26 : In (whole 16322062568212 / D) (whole 16322062568225 / D) (partial (next wave) 26 low)
+low-s26 =
+    (linarith (over L & partial-suc (next wave) 25 low & ap (◌* divided 25 low) wave26 & low-s25.0 & low-s25.1 & low-t25.0 & low-t25.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 25 low & ap (◌* divided 25 low) wave26 & low-s25.0 & low-s25.1 & low-t25.0 & low-t25.1) (reify atoms) found tt)
+
+low-t27 : In (whole 181239931284 / D) (whole 181239931285 / D) (divided 27 low)
+low-t27 =
+    (linarith (over L & divided-suc 26 low & low-t26.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 26 low & low-t26.1) (reify atoms) found tt)
+
+low-s27 : In (whole 13206777625652 / D) (whole 13206777625666 / D) (partial (next wave) 27 low)
+low-s27 =
+    (linarith (over L & partial-suc (next wave) 26 low & ap (◌* divided 26 low) wave27 & low-s26.0 & low-s26.1 & low-t26.0 & low-t26.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 26 low & ap (◌* divided 26 low) wave27 & low-s26.0 & low-s26.1 & low-t26.0 & low-t26.1) (reify atoms) found tt)
+
+low-t28 : In (whole 10167536368 / D) (whole 10167536369 / D) (divided 28 low)
+low-t28 =
+    (linarith (over L & divided-suc 27 low & low-t27.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 27 low & low-t27.1) (reify atoms) found tt)
+
+low-s28 : In (whole 13206777625652 / D) (whole 13206777625666 / D) (partial (next wave) 28 low)
+low-s28 =
+    (linarith (over L & partial-suc (next wave) 27 low & ap (◌* divided 27 low) wave28 & low-s27.0 & low-s27.1 & low-t27.0 & low-t27.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 27 low & ap (◌* divided 27 low) wave28 & low-s27.0 & low-s27.1 & low-t27.0 & low-t27.1) (reify atoms) found tt)
+
+pub cos-low : 𝟘 < cos low
+cos-low =
+    linarith (over L & (cos_remainder 28 low low (below-self low (linarith (over L) (reify atoms) found tt)) (linarith (over L) (reify atoms) found tt)).0 & low-s28.0 & low-t28.1) (reify atoms) found tt
+
+abbrev pub high : ℝ
+high = whole 314159265358979323847 / whole 200000000000000000000
+
+high-t0 : In (𝟙) (𝟙) (divided 0 high)
+high-t0 =
+    (linarith (over L & divided-zero high) (reify atoms) found tt,
+      linarith (over L & divided-zero high) (reify atoms) found tt)
+
+high-s0 : In (𝟘) (𝟘) (partial (next wave) 0 high)
+high-s0 =
+    (linarith (over L & partial-zero (next wave) high) (reify atoms) found tt,
+      linarith (over L & partial-zero (next wave) high) (reify atoms) found tt)
+
+high-t1 : In (whole 15707963267948966192350000000000000 / D) (whole 15707963267948966192350000000000000 / D) (divided 1 high)
+high-t1 =
+    (linarith (over L & divided-suc 0 high & high-t0.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 0 high & high-t0.1) (reify atoms) found tt)
+
+high-s1 : In (whole 10000000000000000000000000000000000 / D) (whole 10000000000000000000000000000000000 / D) (partial (next wave) 1 high)
+high-s1 =
+    (linarith (over L & partial-suc (next wave) 0 high & ap (◌* divided 0 high) wave1 & high-s0.0 & high-s0.1 & high-t0.0 & high-t0.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 0 high & ap (◌* divided 0 high) wave1 & high-s0.0 & high-s0.1 & high-t0.0 & high-t0.1) (reify atoms) found tt)
+
+high-t2 : In (whole 12337005501361698273600892482456162 / D) (whole 12337005501361698273600892482456163 / D) (divided 2 high)
+high-t2 =
+    (linarith (over L & divided-suc 1 high & high-t1.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 1 high & high-t1.1) (reify atoms) found tt)
+
+high-s2 : In (whole 10000000000000000000000000000000000 / D) (whole 10000000000000000000000000000000000 / D) (partial (next wave) 2 high)
+high-s2 =
+    (linarith (over L & partial-suc (next wave) 1 high & ap (◌* divided 1 high) wave2 & high-s1.0 & high-s1.1 & high-t1.0 & high-t1.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 1 high & ap (◌* divided 1 high) wave2 & high-s1.0 & high-s1.1 & high-t1.0 & high-t1.1) (reify atoms) found tt)
+
+high-t3 : In (whole 6459640975062462536602944949455548 / D) (whole 6459640975062462536602944949455549 / D) (divided 3 high)
+high-t3 =
+    (linarith (over L & divided-suc 2 high & high-t2.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 2 high & high-t2.1) (reify atoms) found tt)
+
+high-s3 : In (neg (whole 2337005501361698273600892482456163) / D) (neg (whole 2337005501361698273600892482456162) / D) (partial (next wave) 3 high)
+high-s3 =
+    (linarith (over L & partial-suc (next wave) 2 high & ap (◌* divided 2 high) wave3 & high-s2.0 & high-s2.1 & high-t2.0 & high-t2.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 2 high & ap (◌* divided 2 high) wave3 & high-s2.0 & high-s2.1 & high-t2.0 & high-t2.1) (reify atoms) found tt)
+
+high-t4 : In (whole 2536695079010480136389394215171138 / D) (whole 2536695079010480136389394215171139 / D) (divided 4 high)
+high-t4 =
+    (linarith (over L & divided-suc 3 high & high-t3.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 3 high & high-t3.1) (reify atoms) found tt)
+
+high-s4 : In (neg (whole 2337005501361698273600892482456163) / D) (neg (whole 2337005501361698273600892482456162) / D) (partial (next wave) 4 high)
+high-s4 =
+    (linarith (over L & partial-suc (next wave) 3 high & ap (◌* divided 3 high) wave4 & high-s3.0 & high-s3.1 & high-t3.0 & high-t3.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 3 high & ap (◌* divided 3 high) wave4 & high-s3.0 & high-s3.1 & high-t3.0 & high-t3.1) (reify atoms) found tt)
+
+high-t5 : In (whole 796926262461670451214386241621305 / D) (whole 796926262461670451214386241621306 / D) (divided 5 high)
+high-t5 =
+    (linarith (over L & divided-suc 4 high & high-t4.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 4 high & high-t4.1) (reify atoms) found tt)
+
+high-s5 : In (whole 199689577648781862788501732714975 / D) (whole 199689577648781862788501732714977 / D) (partial (next wave) 5 high)
+high-s5 =
+    (linarith (over L & partial-suc (next wave) 4 high & ap (◌* divided 4 high) wave5 & high-s4.0 & high-s4.1 & high-t4.0 & high-t4.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 4 high & ap (◌* divided 4 high) wave5 & high-s4.0 & high-s4.1 & high-t4.0 & high-t4.1) (reify atoms) found tt)
+
+high-t6 : In (whole 208634807633529608733447712854117 / D) (whole 208634807633529608733447712854119 / D) (divided 6 high)
+high-t6 =
+    (linarith (over L & divided-suc 5 high & high-t5.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 5 high & high-t5.1) (reify atoms) found tt)
+
+high-s6 : In (whole 199689577648781862788501732714975 / D) (whole 199689577648781862788501732714977 / D) (partial (next wave) 6 high)
+high-s6 =
+    (linarith (over L & partial-suc (next wave) 5 high & ap (◌* divided 5 high) wave6 & high-s5.0 & high-s5.1 & high-t5.0 & high-t5.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 5 high & ap (◌* divided 5 high) wave6 & high-s5.0 & high-s5.1 & high-t5.0 & high-t5.1) (reify atoms) found tt)
+
+high-t7 : In (whole 46817541353186881007622062496691 / D) (whole 46817541353186881007622062496692 / D) (divided 7 high)
+high-t7 =
+    (linarith (over L & divided-suc 6 high & high-t6.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 6 high & high-t6.1) (reify atoms) found tt)
+
+high-s7 : In (neg (whole 8945229984747745944945980139144) / D) (neg (whole 8945229984747745944945980139140) / D) (partial (next wave) 7 high)
+high-s7 =
+    (linarith (over L & partial-suc (next wave) 6 high & ap (◌* divided 6 high) wave7 & high-s6.0 & high-s6.1 & high-t6.0 & high-t6.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 6 high & ap (◌* divided 6 high) wave7 & high-s6.0 & high-s6.1 & high-t6.0 & high-t6.1) (reify atoms) found tt)
+
+high-t8 : In (whole 9192602748394265802589371571557 / D) (whole 9192602748394265802589371571558 / D) (divided 8 high)
+high-t8 =
+    (linarith (over L & divided-suc 7 high & high-t7.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 7 high & high-t7.1) (reify atoms) found tt)
+
+high-s8 : In (neg (whole 8945229984747745944945980139144) / D) (neg (whole 8945229984747745944945980139140) / D) (partial (next wave) 8 high)
+high-s8 =
+    (linarith (over L & partial-suc (next wave) 7 high & ap (◌* divided 7 high) wave8 & high-s7.0 & high-s7.1 & high-t7.0 & high-t7.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 7 high & ap (◌* divided 7 high) wave8 & high-s7.0 & high-s7.1 & high-t7.0 & high-t7.1) (reify atoms) found tt)
+
+high-t9 : In (whole 1604411847873598218760421929176 / D) (whole 1604411847873598218760421929177 / D) (divided 9 high)
+high-t9 =
+    (linarith (over L & divided-suc 8 high & high-t8.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 8 high & high-t8.1) (reify atoms) found tt)
+
+high-s9 : In (whole 247372763646519857643391432413 / D) (whole 247372763646519857643391432418 / D) (partial (next wave) 9 high)
+high-s9 =
+    (linarith (over L & partial-suc (next wave) 8 high & ap (◌* divided 8 high) wave9 & high-s8.0 & high-s8.1 & high-t8.0 & high-t8.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 8 high & ap (◌* divided 8 high) wave9 & high-s8.0 & high-s8.1 & high-t8.0 & high-t8.1) (reify atoms) found tt)
+
+high-t10 : In (whole 252020423730606054816431738826 / D) (whole 252020423730606054816431738827 / D) (divided 10 high)
+high-t10 =
+    (linarith (over L & divided-suc 9 high & high-t9.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 9 high & high-t9.1) (reify atoms) found tt)
+
+high-s10 : In (whole 247372763646519857643391432413 / D) (whole 247372763646519857643391432418 / D) (partial (next wave) 10 high)
+high-s10 =
+    (linarith (over L & partial-suc (next wave) 9 high & ap (◌* divided 9 high) wave10 & high-s9.0 & high-s9.1 & high-t9.0 & high-t9.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 9 high & ap (◌* divided 9 high) wave10 & high-s9.0 & high-s9.1 & high-t9.0 & high-t9.1) (reify atoms) found tt)
+
+high-t11 : In (whole 35988432352120853405512409013 / D) (whole 35988432352120853405512409014 / D) (divided 11 high)
+high-t11 =
+    (linarith (over L & divided-suc 10 high & high-t10.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 10 high & high-t10.1) (reify atoms) found tt)
+
+high-s11 : In (neg (whole 4647660084086197173040306414) / D) (neg (whole 4647660084086197173040306408) / D) (partial (next wave) 11 high)
+high-s11 =
+    (linarith (over L & partial-suc (next wave) 10 high & ap (◌* divided 10 high) wave11 & high-s10.0 & high-s10.1 & high-t10.0 & high-t10.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 10 high & ap (◌* divided 10 high) wave11 & high-s10.0 & high-s10.1 & high-t10.0 & high-t10.1) (reify atoms) found tt)
+
+high-t12 : In (whole 4710874778818171503802653806 / D) (whole 4710874778818171503802653807 / D) (divided 12 high)
+high-t12 =
+    (linarith (over L & divided-suc 11 high & high-t11.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 11 high & high-t11.1) (reify atoms) found tt)
+
+high-s12 : In (neg (whole 4647660084086197173040306414) / D) (neg (whole 4647660084086197173040306408) / D) (partial (next wave) 12 high)
+high-s12 =
+    (linarith (over L & partial-suc (next wave) 11 high & ap (◌* divided 11 high) wave12 & high-s11.0 & high-s11.1 & high-t11.0 & high-t11.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 11 high & ap (◌* divided 11 high) wave12 & high-s11.0 & high-s11.1 & high-t11.0 & high-t11.1) (reify atoms) found tt)
+
+high-t13 : In (whole 569217292196792681194853580 / D) (whole 569217292196792681194853581 / D) (divided 13 high)
+high-t13 =
+    (linarith (over L & divided-suc 12 high & high-t12.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 12 high & high-t12.1) (reify atoms) found tt)
+
+high-s13 : In (whole 63214694731974330762347392 / D) (whole 63214694731974330762347399 / D) (partial (next wave) 13 high)
+high-s13 =
+    (linarith (over L & partial-suc (next wave) 12 high & ap (◌* divided 12 high) wave13 & high-s12.0 & high-s12.1 & high-t12.0 & high-t12.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 12 high & ap (◌* divided 12 high) wave13 & high-s12.0 & high-s12.1 & high-t12.0 & high-t12.1) (reify atoms) found tt)
+
+high-t14 : In (whole 63866030837918522412992638 / D) (whole 63866030837918522412992639 / D) (divided 14 high)
+high-t14 =
+    (linarith (over L & divided-suc 13 high & high-t13.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 13 high & high-t13.1) (reify atoms) found tt)
+
+high-s14 : In (whole 63214694731974330762347392 / D) (whole 63214694731974330762347399 / D) (partial (next wave) 14 high)
+high-s14 =
+    (linarith (over L & partial-suc (next wave) 13 high & ap (◌* divided 13 high) wave14 & high-s13.0 & high-s13.1 & high-t13.0 & high-t13.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 13 high & ap (◌* divided 13 high) wave14 & high-s13.0 & high-s13.1 & high-t13.0 & high-t13.1) (reify atoms) found tt)
+
+high-t15 : In (whole 6688035109811467232713145 / D) (whole 6688035109811467232713146 / D) (divided 15 high)
+high-t15 =
+    (linarith (over L & divided-suc 14 high & high-t14.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 14 high & high-t14.1) (reify atoms) found tt)
+
+high-s15 : In (neg (whole 651336105944191650645247) / D) (neg (whole 651336105944191650645239) / D) (partial (next wave) 15 high)
+high-s15 =
+    (linarith (over L & partial-suc (next wave) 14 high & ap (◌* divided 14 high) wave15 & high-s14.0 & high-s14.1 & high-t14.0 & high-t14.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 14 high & ap (◌* divided 14 high) wave15 & high-s14.0 & high-s14.1 & high-t14.0 & high-t14.1) (reify atoms) found tt)
+
+high-t16 : In (whole 656596311497947236245582 / D) (whole 656596311497947236245583 / D) (divided 16 high)
+high-t16 =
+    (linarith (over L & divided-suc 15 high & high-t15.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 15 high & high-t15.1) (reify atoms) found tt)
+
+high-s16 : In (neg (whole 651336105944191650645247) / D) (neg (whole 651336105944191650645239) / D) (partial (next wave) 16 high)
+high-s16 =
+    (linarith (over L & partial-suc (next wave) 15 high & ap (◌* divided 15 high) wave16 & high-s15.0 & high-s15.1 & high-t15.0 & high-t15.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 15 high & ap (◌* divided 15 high) wave16 & high-s15.0 & high-s15.1 & high-t15.0 & high-t15.1) (reify atoms) found tt)
+
+high-t17 : In (whole 60669357311061956673429 / D) (whole 60669357311061956673430 / D) (divided 17 high)
+high-t17 =
+    (linarith (over L & divided-suc 16 high & high-t16.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 16 high & high-t16.1) (reify atoms) found tt)
+
+high-s17 : In (whole 5260205553755585600335 / D) (whole 5260205553755585600344 / D) (partial (next wave) 17 high)
+high-s17 =
+    (linarith (over L & partial-suc (next wave) 16 high & ap (◌* divided 16 high) wave17 & high-s16.0 & high-s16.1 & high-t16.0 & high-t16.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 16 high & ap (◌* divided 16 high) wave17 & high-s16.0 & high-s16.1 & high-t16.0 & high-t16.1) (reify atoms) found tt)
+
+high-t18 : In (whole 5294400200734623762150 / D) (whole 5294400200734623762152 / D) (divided 18 high)
+high-t18 =
+    (linarith (over L & divided-suc 17 high & high-t17.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 17 high & high-t17.1) (reify atoms) found tt)
+
+high-s18 : In (whole 5260205553755585600335 / D) (whole 5260205553755585600344 / D) (partial (next wave) 18 high)
+high-s18 =
+    (linarith (over L & partial-suc (next wave) 17 high & ap (◌* divided 17 high) wave18 & high-s17.0 & high-s17.1 & high-t17.0 & high-t17.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 17 high & ap (◌* divided 17 high) wave18 & high-s17.0 & high-s17.1 & high-t17.0 & high-t17.1) (reify atoms) found tt)
+
+high-t19 : In (whole 437706546731374227737 / D) (whole 437706546731374227738 / D) (divided 19 high)
+high-t19 =
+    (linarith (over L & divided-suc 18 high & high-t18.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 18 high & high-t18.1) (reify atoms) found tt)
+
+high-s19 : In (neg (whole 34194646979038161817) / D) (neg (whole 34194646979038161806) / D) (partial (next wave) 19 high)
+high-s19 =
+    (linarith (over L & partial-suc (next wave) 18 high & ap (◌* divided 18 high) wave19 & high-s18.0 & high-s18.1 & high-t18.0 & high-t18.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 18 high & ap (◌* divided 18 high) wave19 & high-s18.0 & high-s18.1 & high-t18.0 & high-t18.1) (reify atoms) found tt)
+
+high-t20 : In (whole 34377391790986070003 / D) (whole 34377391790986070004 / D) (divided 20 high)
+high-t20 =
+    (linarith (over L & divided-suc 19 high & high-t19.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 19 high & high-t19.1) (reify atoms) found tt)
+
+high-s20 : In (neg (whole 34194646979038161817) / D) (neg (whole 34194646979038161806) / D) (partial (next wave) 20 high)
+high-s20 =
+    (linarith (over L & partial-suc (next wave) 19 high & ap (◌* divided 19 high) wave20 & high-s19.0 & high-s19.1 & high-t19.0 & high-t19.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 19 high & ap (◌* divided 19 high) wave20 & high-s19.0 & high-s19.1 & high-t19.0 & high-t19.1) (reify atoms) found tt)
+
+high-t21 : In (whole 2571422892860473866 / D) (whole 2571422892860473867 / D) (divided 21 high)
+high-t21 =
+    (linarith (over L & divided-suc 20 high & high-t20.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 20 high & high-t20.1) (reify atoms) found tt)
+
+high-s21 : In (whole 182744811947908186 / D) (whole 182744811947908198 / D) (partial (next wave) 21 high)
+high-s21 =
+    (linarith (over L & partial-suc (next wave) 20 high & ap (◌* divided 20 high) wave21 & high-s20.0 & high-s20.1 & high-t20.0 & high-t20.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 20 high & ap (◌* divided 20 high) wave21 & high-s20.0 & high-s20.1 & high-t20.0 & high-t20.1) (reify atoms) found tt)
+
+high-t22 : In (whole 183599165215524515 / D) (whole 183599165215524516 / D) (divided 22 high)
+high-t22 =
+    (linarith (over L & divided-suc 21 high & high-t21.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 21 high & high-t21.1) (reify atoms) found tt)
+
+high-s22 : In (whole 182744811947908186 / D) (whole 182744811947908198 / D) (partial (next wave) 22 high)
+high-s22 =
+    (linarith (over L & partial-suc (next wave) 21 high & ap (◌* divided 21 high) wave22 & high-s21.0 & high-s21.1 & high-t21.0 & high-t21.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 21 high & ap (◌* divided 21 high) wave22 & high-s21.0 & high-s21.1 & high-t21.0 & high-t21.1) (reify atoms) found tt)
+
+high-t23 : In (whole 12538995405354576 / D) (whole 12538995405354577 / D) (divided 23 high)
+high-t23 =
+    (linarith (over L & divided-suc 22 high & high-t22.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 22 high & high-t22.1) (reify atoms) found tt)
+
+high-s23 : In (neg (whole 854353267616330) / D) (neg (whole 854353267616317) / D) (partial (next wave) 23 high)
+high-s23 =
+    (linarith (over L & partial-suc (next wave) 22 high & ap (◌* divided 22 high) wave23 & high-s22.0 & high-s22.1 & high-t22.0 & high-t22.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 22 high & ap (◌* divided 22 high) wave23 & high-s22.0 & high-s22.1 & high-t22.0 & high-t22.1) (reify atoms) found tt)
+
+high-t24 : In (whole 820675330184543 / D) (whole 820675330184544 / D) (divided 24 high)
+high-t24 =
+    (linarith (over L & divided-suc 23 high & high-t23.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 23 high & high-t23.1) (reify atoms) found tt)
+
+high-s24 : In (neg (whole 854353267616330) / D) (neg (whole 854353267616317) / D) (partial (next wave) 24 high)
+high-s24 =
+    (linarith (over L & partial-suc (next wave) 23 high & ap (◌* divided 23 high) wave24 & high-s23.0 & high-s23.1 & high-t23.0 & high-t23.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 23 high & ap (◌* divided 23 high) wave24 & high-s23.0 & high-s23.1 & high-t23.0 & high-t23.1) (reify atoms) found tt)
+
+high-t25 : In (whole 51564551765802 / D) (whole 51564551765803 / D) (divided 25 high)
+high-t25 =
+    (linarith (over L & divided-suc 24 high & high-t24.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 24 high & high-t24.1) (reify atoms) found tt)
+
+high-s25 : In (neg (whole 33677937431787) / D) (neg (whole 33677937431773) / D) (partial (next wave) 25 high)
+high-s25 =
+    (linarith (over L & partial-suc (next wave) 24 high & ap (◌* divided 24 high) wave25 & high-s24.0 & high-s24.1 & high-t24.0 & high-t24.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 24 high & ap (◌* divided 24 high) wave25 & high-s24.0 & high-s24.1 & high-t24.0 & high-t24.1) (reify atoms) found tt)
+
+high-t26 : In (whole 3115284942559 / D) (whole 3115284942560 / D) (divided 26 high)
+high-t26 =
+    (linarith (over L & divided-suc 25 high & high-t25.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 25 high & high-t25.1) (reify atoms) found tt)
+
+high-s26 : In (neg (whole 33677937431787) / D) (neg (whole 33677937431773) / D) (partial (next wave) 26 high)
+high-s26 =
+    (linarith (over L & partial-suc (next wave) 25 high & ap (◌* divided 25 high) wave26 & high-s25.0 & high-s25.1 & high-t25.0 & high-t25.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 25 high & ap (◌* divided 25 high) wave26 & high-s25.0 & high-s25.1 & high-t25.0 & high-t25.1) (reify atoms) found tt)
+
+high-t27 : In (whole 181239931284 / D) (whole 181239931285 / D) (divided 27 high)
+high-t27 =
+    (linarith (over L & divided-suc 26 high & high-t26.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 26 high & high-t26.1) (reify atoms) found tt)
+
+high-s27 : In (neg (whole 36793222374347) / D) (neg (whole 36793222374332) / D) (partial (next wave) 27 high)
+high-s27 =
+    (linarith (over L & partial-suc (next wave) 26 high & ap (◌* divided 26 high) wave27 & high-s26.0 & high-s26.1 & high-t26.0 & high-t26.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 26 high & ap (◌* divided 26 high) wave27 & high-s26.0 & high-s26.1 & high-t26.0 & high-t26.1) (reify atoms) found tt)
+
+high-t28 : In (whole 10167536368 / D) (whole 10167536369 / D) (divided 28 high)
+high-t28 =
+    (linarith (over L & divided-suc 27 high & high-t27.0) (reify atoms) found tt,
+      linarith (over L & divided-suc 27 high & high-t27.1) (reify atoms) found tt)
+
+high-s28 : In (neg (whole 36793222374347) / D) (neg (whole 36793222374332) / D) (partial (next wave) 28 high)
+high-s28 =
+    (linarith (over L & partial-suc (next wave) 27 high & ap (◌* divided 27 high) wave28 & high-s27.0 & high-s27.1 & high-t27.0 & high-t27.1) (reify atoms) found tt,
+      linarith (over L & partial-suc (next wave) 27 high & ap (◌* divided 27 high) wave28 & high-s27.0 & high-s27.1 & high-t27.0 & high-t27.1) (reify atoms) found tt)
+
+pub cos-high : cos high < 𝟘
+cos-high =
+    linarith (over L & (cos_remainder 28 high high (below-self high (linarith (over L) (reify atoms) found tt)) (linarith (over L) (reify atoms) found tt)).1 & high-s28.1 & high-t28.1) (reify atoms) found tt

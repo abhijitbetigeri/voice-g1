@@ -1,0 +1,113 @@
+-- The fractions of the library as an ordered field in which `<` is computed, and the map from them to the reals.
+from native.Rat.Dec use T
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat, whole
+use reals.Field.CompleteField as C
+from reals.Field.FieldLaws use rat-lt, rat-mul
+from reals.Rational.Rat use inv, leb, nat, neg, ℚ, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌/◌, ◌<◌, ◌^◌, ◌≤◌
+use reals.Rational.RatFacts
+use reals.Rational.RatLaws
+use reals.Solver.Ring as Ordered'
+from reals_classical.Classical use mul-⁻¹, ⁻¹-zero, ◌⁻¹
+from solver.Algebra use Field, Ring
+from solver.Linarith use found, linarith, over, ◌&◌
+from solver.Ordered use Ordered
+from solver.Records use field_of_dec
+from solver.Ring use atoms
+from std.Bool use Bool, false, true
+from std.Path use ap, refl, sym, ◌∙◌, ◌≡◌
+from geometry.RealField use L
+
+abbrev pub ℚ_ring : Ring ℚ
+ℚ_ring = record {
+  semiring = record {
+    𝟘 = 𝟘;
+    𝟙 = 𝟙;
+    ◌+◌ = ◌+◌;
+    ◌*◌ = ◌*◌;
+    ◌^◌ = ◌^◌;
+    nat = nat;
+    recip = inv;
+    add_assoc = RatLaws.add_assoc;
+    add_comm = RatLaws.add_comm;
+    add-zero = RatLaws.add-zero;
+    mul_assoc = RatLaws.mul_assoc;
+    mul_comm = RatLaws.mul_comm;
+    mul-one = RatLaws.mul-one;
+    mul-zero = Ordered'.mul-zero RatLaws.ℚ_algebra;
+    mul-add = RatLaws.mul-add;
+    pow-zero = λ x. refl;
+    pow-suc = λ x n. RatLaws.mul_comm x (x ^ n);
+    nat-zero = refl;
+    nat-suc = λ n. RatFacts.nat-suc n ∙ RatLaws.add_comm 𝟙 (nat n);
+  };
+  neg = neg;
+  ◌-◌ = ◌-◌;
+  add-neg = RatLaws.add-neg;
+  sub-eq = λ x y. refl;
+}
+
+abbrev pub ℚ_F : Field ℚ
+ℚ_F =
+    field_of_dec ℚ_ring ◌/◌ (λ x y. refl) (λ x. RatFacts.ℚ_discrete x 𝟘) RatLaws.mul-inv
+      RatLaws.inv-zero
+
+abbrev pub ℚ_O : Ordered ℚ_ring
+ℚ_O = record {
+  ◌≤◌ = ◌≤◌;
+  ◌<◌ = ◌<◌;
+  le_trans = RatLaws.≤_trans;
+  le_antisymm = RatLaws.≤_antisymm;
+  le_of_lt = λ x y h. RatLaws.total y x h;
+  not_le_of_lt = λ x y h. h;
+  lt_of_not_le = λ x y h. h;
+  le_of_not_lt = λ x y h. RatLaws.stable x y h;
+  add-le-add_right = RatLaws.add_mono;
+  mul_nonneg = RatLaws.mul_nonneg;
+  mul_pos = RatLaws.mul-pos;
+  zero_lt_one = RatFacts.zero-lt-one;
+}
+
+-- `<` on fractions is computed, so the definitions of the other files run on them
+unfoldable pub decide_ltℚ : (x y : ℚ) → Dec (x < y)
+unfolding ◌≤◌
+decide_ltℚ x y = go (leb y x)
+  where
+    go : (b : Bool) → Dec (¬ T b)
+    go true = no λ n. n tt
+    go false = yes λ t. t
+
+unfoldable pub decide_leℚ : (x y : ℚ) → Dec (x ≤ y)
+unfolding ◌≤◌
+decide_leℚ x y = go (leb x y)
+  where
+    go : (b : Bool) → Dec (T b)
+    go true = yes tt
+    go false = no λ t. t
+
+-- ---- the map to the reals keeps inverses, and so quotients
+pub inv-cast : (q : ℚ) → rat {R = ℝ} (inv q) ≡ rat q ⁻¹
+inv-cast q = elim (RatFacts.ℚ_discrete q 𝟘) [
+  | yes e ↦ ap (λ w. rat (inv w)) e ∙ ap rat RatLaws.inv-zero ∙ sym (ap (λ w. rat w ⁻¹) e ∙ ⁻¹-zero ℝ)
+  | no n ↦
+      let unit = sym (rat-mul q (inv q)) ∙ ap (rat {R = ℝ}) (RatLaws.mul-inv q n) in
+      let apart : ¬ (rat {R = ℝ} q ≡ C.𝟘) = λ e. n (reflects q e) in
+      both (rat (inv q)) (rat q ⁻¹) unit (mul-⁻¹ (rat q) apart)
+]
+  where
+    both : (i j : ℝ) {r : ℝ} → C.◌*◌ r i ≡ C.𝟙 → C.◌*◌ r j ≡ C.𝟙 → i ≡ j
+    both i j e f = linarith (over L & ap (C.◌*◌ j) e & ap (C.◌*◌ i) f) (reify atoms) found tt
+
+    -- equal to 0 in the reals, equal to 0: else it is below or above
+    reflects : (q : ℚ) → rat {R = ℝ} q ≡ C.𝟘 → q ≡ 𝟘
+    reflects q e =
+        RatLaws.≤_antisymm _ _
+          (RatLaws.stable _ _ λ h. linarith (over L & (rat-lt ℝ 𝟘 q).0 h & e) (reify atoms) found tt)
+          (RatLaws.stable _ _ λ h. linarith (over L & (rat-lt ℝ q 𝟘).0 h & e) (reify atoms) found tt)
+
+pub div-cast : (p q : ℚ) → rat {R = ℝ} (p / q) ≡ C.◌*◌ (rat p) (rat q ⁻¹)
+div-cast p q = rat-mul p (inv q) ∙ ap (C.◌*◌ (rat p)) (inv-cast q)
+
+pub frac-cast : (p m : _) → rat {R = ℝ} (nat p / nat m) ≡ C.◌*◌ (whole p) (whole m ⁻¹)
+frac-cast p m = div-cast (nat p) (nat m)

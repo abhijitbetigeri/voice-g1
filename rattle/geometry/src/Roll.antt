@@ -1,0 +1,170 @@
+-- Roll.lean: what the whole lift check, with its roll test, gives; and what the older check, without it, let through.
+-- `(a, s, b)` is the unit vector of the vertical components of the bar's three axes.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+from solver.Algebra use Field
+from solver.Linarith use found, linarith, over, square, ◌&◌
+from solver.Ordered use Ordered
+from solver.Ring use atoms
+from std.Bool use Bool, true
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, ◌≡◌
+use geometry.Angles as Given
+mod Roll {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) (A : Given.Angles F O decide_lt) where
+from geometry.Basic F O decide_lt use L, abs, abs-cases, abs-nonneg, abs-of_nonneg, abs_le, abs_lt, of_abs_le
+from geometry.Constants F use 
+    BALANCED, BEAM_HX, BEAM_HY, BEAM_HZ, CLEAR_SLACK, LEVEL, LEVEL_DEG, LIFT_CLEAR, RACK_TOP, ROLL,
+    ROLL_DEG, TICK
+from geometry.Derived F O decide_lt use LEVEL_gt, REST_Z
+from geometry.LiftGate F O decide_lt A use
+    clearOk, evenOk, gate_held_30_ticks, gate_share, goodTime, levelOk, neg_le_mul_of_abs_le, share,
+    slope_lt_of_tilt, steadyOk
+open A use arcsin, arcsin_lt, atan2, size-≤-atan2, π, π-above, π-below
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+-- ---- the two of Derived.lean about π: the floats `math.radians(1.5)` and `math.radians(2.0)`
+pub LEVEL_near_degrees : abs (LEVEL - LEVEL_DEG * (π / nat 180)) < 𝟙 / nat 10000000000000000
+LEVEL_near_degrees = abs_lt _ _ (linarith (over L & π-below) (reify atoms) found tt) (linarith (over L & π-above) (reify atoms) found tt)
+
+pub ROLL_near_degrees : abs (ROLL - ROLL_DEG * (π / nat 180)) < 𝟙 / nat 10000000000000000
+ROLL_near_degrees = abs_lt _ _ (linarith (over L & π-below) (reify atoms) found tt) (linarith (over L & π-above) (reify atoms) found tt)
+
+-- ---- part 1 (history): the check before the roll test passed a pose with a corner more than 5 mm below the rack top
+abbrev zz : R
+zz = nat 8985 / nat 10000
+
+abbrev az : R
+az = nat 1968 / nat 3281
+
+abbrev as' : R
+as' = nat 81 / nat 3281
+
+abbrev ab : R
+ab = nat 2624 / nat 3281
+
+pub old_gate_passed_with_corner_below_rack : (z a s b : R)
+    × (a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙)
+    × (LIFT_CLEAR - CLEAR_SLACK < z - REST_Z)
+    × (abs (arcsin s) < LEVEL)
+    × (z - BEAM_HX * abs a - BEAM_HY * abs s - BEAM_HZ * abs b < RACK_TOP - nat 5 / nat 1000)
+old_gate_passed_with_corner_below_rack =
+    (zz, az, as', ab, linarith (over L) (reify atoms) found tt, linarith (over L) (reify atoms) found tt,
+      linarith (over L & arcsin_lt as' (𝟙 / nat 40) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt)) (reify atoms) found tt,
+      linarith
+        (over L & abs-of_nonneg az (linarith (over L) (reify atoms) found tt) & abs-of_nonneg as' (linarith (over L) (reify atoms) found tt) & abs-of_nonneg ab (linarith (over L) (reify atoms) found tt))
+        (reify atoms) found tt)
+
+-- ---- part 2: the check with the roll test
+-- A point within the unit circle is no further from the x axis than its angle.
+pub abs_le_abs_atan2 : (y x : R) → x ^ 2 + y ^ 2 ≤ 𝟙 → abs y ≤ abs (atan2 y x)
+abs_le_abs_atan2 = size-≤-atan2
+
+pub abs_le_one_of_sq_le_one : (x : R) → x ^ 2 ≤ 𝟙 → abs x ≤ 𝟙
+abs_le_one_of_sq_le_one x h =
+    abs_le _ _ (linarith (over L & h & square L (x + 𝟙)) (reify atoms) found tt) (linarith (over L & h & square L (x - 𝟙)) (reify atoms) found tt)
+
+-- The roll test bounds the roll term.
+pub roll_term_lt : (a s b r : R) → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙 → abs (atan2 a b) < r → abs a < r
+roll_term_lt a s b r unit h =
+    let inside : b ^ 2 + a ^ 2 ≤ 𝟙 = linarith (over L & unit & square L s) (reify atoms) found tt in
+    linarith (over L & h & abs_le_abs_atan2 a b inside) (reify atoms) found tt
+
+pub check_margin : nat 29 / nat 10000 < LIFT_CLEAR - CLEAR_SLACK - BEAM_HY * LEVEL - BEAM_HX * ROLL
+check_margin = linarith (over L) (reify atoms) found tt
+
+-- The lowest of the eight corners is more than 2.9 mm above the rack top.
+pub lift_check_lowest_corner : (z a s b : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → clearOk (z - REST_Z)
+    → levelOk (arcsin s) (atan2 a b)
+    → RACK_TOP + nat 29 / nat 10000 < z - BEAM_HX * abs a - BEAM_HY * abs s - BEAM_HZ * abs b
+lift_check_lowest_corner z a s b unit clear (tilt, roll) =
+    let hs = abs_le_one_of_sq_le_one s (linarith (over L & unit & square L a & square L b) (reify atoms) found tt) in
+    let hb = abs_le_one_of_sq_le_one b (linarith (over L & unit & square L a & square L s) (reify atoms) found tt) in
+    let (lo, up) = of_abs_le s 𝟙 hs in
+    linarith
+      (over L & clear & hb & roll_term_lt a s b ROLL unit roll & slope_lt_of_tilt s LEVEL lo up tilt)
+      (reify atoms) found tt
+
+-- THE WHOLE BAR IS CLEAR: every point of it is more than 2.9 mm above the rack top.
+pub lift_check_bar_clear : (z a s b u d v : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → abs u ≤ BEAM_HX
+    → abs d ≤ BEAM_HY
+    → abs v ≤ BEAM_HZ
+    → clearOk (z - REST_Z)
+    → levelOk (arcsin s) (atan2 a b)
+    → RACK_TOP + nat 29 / nat 10000 < z + u * a + d * s + v * b
+lift_check_bar_clear z a s b u d v unit hu hd hv clear level =
+    linarith
+      (over L & lift_check_lowest_corner z a s b unit clear level
+        & neg_le_mul_of_abs_le u a BEAM_HX hu
+        & neg_le_mul_of_abs_le d s BEAM_HY hd
+        & neg_le_mul_of_abs_le v b BEAM_HZ hv)
+      (reify atoms) found tt
+
+-- A half-extent with a sign in front is no larger than the half-extent.
+pub abs_sign_mul_le : (e h : R) → (e ≡ 𝟙) ⊎ (e ≡ neg 𝟙) → 𝟘 ≤ h → abs (e * h) ≤ h
+abs_sign_mul_le e h (inl p) hh =
+    abs_le _ _ (linarith (over L & hh & ap (◌* h) p) (reify atoms) found tt) (linarith (over L & hh & ap (◌* h) p) (reify atoms) found tt)
+abs_sign_mul_le e h (inr p) hh =
+    abs_le _ _ (linarith (over L & hh & ap (◌* h) p) (reify atoms) found tt) (linarith (over L & hh & ap (◌* h) p) (reify atoms) found tt)
+
+-- The eight corners, one by one.
+pub lift_check_corners_clear : (z a s b eu ed ev : R)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → (eu ≡ 𝟙) ⊎ (eu ≡ neg 𝟙)
+    → (ed ≡ 𝟙) ⊎ (ed ≡ neg 𝟙)
+    → (ev ≡ 𝟙) ⊎ (ev ≡ neg 𝟙)
+    → clearOk (z - REST_Z)
+    → levelOk (arcsin s) (atan2 a b)
+    → RACK_TOP + nat 29 / nat 10000 < z + eu * BEAM_HX * a + ed * BEAM_HY * s + ev * BEAM_HZ * b
+lift_check_corners_clear z a s b eu ed ev unit hu hd hv clear level =
+    lift_check_bar_clear z a s b (eu * BEAM_HX) (ed * BEAM_HY) (ev * BEAM_HZ) unit
+      (abs_sign_mul_le eu BEAM_HX hu (linarith (over L) (reify atoms) found tt))
+      (abs_sign_mul_le ed BEAM_HY hd (linarith (over L) (reify atoms) found tt))
+      (abs_sign_mul_le ev BEAM_HZ hv (linarith (over L) (reify atoms) found tt)) clear level
+
+-- No pose passes the check with a corner at or below 2.9 mm above the rack top.
+pub check_excludes_corner_below_rack :
+    ¬ ((z a s b : R) × (a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙) × clearOk (z - REST_Z) × levelOk (arcsin s) (atan2 a b)
+      × (z - BEAM_HX * abs a - BEAM_HY * abs s - BEAM_HZ * abs b ≤ RACK_TOP + nat 29 / nat 10000))
+check_excludes_corner_below_rack (z, a, s, b, unit, clear, level, low) =
+    linarith (over L & low & lift_check_lowest_corner z a s b unit clear level) (reify atoms) found tt
+
+-- The very pose of part 1 fails the level test.
+pub old_pose_fails_the_check : ¬ levelOk (arcsin as') (atan2 az ab)
+old_pose_fails_the_check level =
+    linarith
+      (over L & lift_check_lowest_corner zz az as' ab (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) level
+        & abs-of_nonneg az (linarith (over L) (reify atoms) found tt) & abs-of_nonneg as' (linarith (over L) (reify atoms) found tt) & abs-of_nonneg ab (linarith (over L) (reify atoms) found tt))
+      (reify atoms) found tt
+
+-- The lift check, put together. If the robots move off after tick `n`, then on each of the last 30 ticks or more every
+-- point of the bar was more than 2.9 mm above the rack top, and each load within 8 % of the total of half the total.
+pub lift_check_sound : (z a s b La Lb : ℕ → R) (ok : ℕ → Bool) (n : ℕ)
+    → ((i : ℕ) → a i ^ 2 + s i ^ 2 + b i ^ 2 ≡ 𝟙)
+    → ((i : ℕ) → ok i ≡ true
+        → clearOk (z i - REST_Z) × levelOk (arcsin (s i)) (atan2 (a i) (b i))
+          × evenOk (share (La i) (La i + Lb i)) (share (Lb i) (La i + Lb i)))
+    → steadyOk (goodTime TICK ok n)
+    → (k : ℕ) × (30 N.≤ k) × (k N.≤ n)
+      × ((i : ℕ) → n N.- k N.≤ i → i N.< n
+          → ((u d v : R) → abs u ≤ BEAM_HX → abs d ≤ BEAM_HY → abs v ≤ BEAM_HZ
+              → RACK_TOP + nat 29 / nat 10000 < z i + u * a i + d * s i + v * b i)
+            × (abs (La i - (La i + Lb i) / nat 2) < BALANCED * (La i + Lb i)))
+lift_check_sound z a s b La Lb ok n unit hok fire =
+    let (k, many, le, run) = gate_held_30_ticks ok n fire in
+    (k, many, le,
+      λ i h j.
+        let (c, t, e) = hok i (run i h j) in
+        (λ u d v hu hd hv.
+            lift_check_bar_clear (z i) (a i) (s i) (b i) u d v (unit i) hu hd hv c t,
+          (gate_share (La i) (Lb i) BALANCED (linarith (over L) (reify atoms) found tt) e.0).1))

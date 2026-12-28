@@ -1,0 +1,245 @@
+-- ExecCorrect.lean: the definitions run on fractions, and on a fraction they give exactly what the theorems, which
+-- are about real numbers, speak of: `rat (f x) ≡ f (rat x)` for numbers, and `p x ≡ true` just when `p (rat x)` for tests.
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+use reals.Field.CompleteField as C
+from reals.Field.CompleteField use rat, whole, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌
+from reals.Field.FieldLaws use algebra, not-lt_of_≤, rat-add, rat-lt, rat-mul, rat_mono, ≤_of_not-lt
+use reals.Rational.Rat as Q
+from reals.Rational.Rat use ℚ
+use reals.Rational.RatLaws
+from reals.Solver.Ring use rat-neg
+from reals_classical.Classical use ◌⁻¹
+from solver.Linarith use found, linarith, over, ◌&◌
+from solver.Ring use atoms
+from std.Bool use Bool, and-eq-true_iff, decide, decide_iff, false, true, ◌&&◌
+from std.Logic use ◌↔◌
+from std.Path use ap, ap₂, refl, subst, sym, ◌∙◌, ◌≡◌
+from geometry.ConstantCasts use
+    BALANCED_cast, BALANCE_GAIN_cast, CLEAR_SLACK_cast, HOLD_S_cast, INTEGRATE_STEP_cast, IW_LIMIT_cast, IX_LIMIT_cast, IY_LIMIT_cast, KI_W_cast, KI_X_cast, KI_Y_cast, KP_W_cast, KP_X_cast, KP_Y_cast, LEAK_DEAD_cast, LEAK_OUT_cast, LEVEL_cast, LIFT_CLEAR_cast, MIN_LOAD_cast, ROLL_cast, SHARE_DEAD_cast, TRIM_MAX_cast, V_BACK_cast, W_BAND_cast, W_DEAD_cast, X_DEAD_cast, Y_BAND_cast, Y_DEAD_cast
+from geometry.Constants ℚ_F use
+    BALANCED as BALANCEDℚ, BALANCE_GAIN as BALANCE_GAINℚ, CLEAR_SLACK as CLEAR_SLACKℚ, HOLD_S as HOLD_Sℚ, INTEGRATE_STEP as INTEGRATE_STEPℚ, IW_LIMIT as IW_LIMITℚ, IX_LIMIT as IX_LIMITℚ, IY_LIMIT as IY_LIMITℚ, KI_W as KI_Wℚ, KI_X as KI_Xℚ, KI_Y as KI_Yℚ, KP_W as KP_Wℚ, KP_X as KP_Xℚ, KP_Y as KP_Yℚ, LEAK_DEAD as LEAK_DEADℚ, LEAK_OUT as LEAK_OUTℚ, LEVEL as LEVELℚ, LIFT_CLEAR as LIFT_CLEARℚ, MIN_LOAD as MIN_LOADℚ, ROLL as ROLLℚ, SHARE_DEAD as SHARE_DEADℚ, TRIM_MAX as TRIM_MAXℚ, V_BACK as V_BACKℚ, W_BAND as W_BANDℚ, W_DEAD as W_DEADℚ, X_DEAD as X_DEADℚ, Y_BAND as Y_BANDℚ, Y_DEAD as Y_DEADℚ
+from geometry.Constants ℝ_F use
+    BALANCED, BALANCE_GAIN, CLEAR_SLACK, HOLD_S, INTEGRATE_STEP, IW_LIMIT, IX_LIMIT, IY_LIMIT, KI_W, KI_X, KI_Y, KP_W, KP_X, KP_Y, LEAK_DEAD, LEAK_OUT, LEVEL, LIFT_CLEAR, MIN_LOAD, ROLL, SHARE_DEAD, TRIM_MAX, V_BACK, W_BAND, W_DEAD, X_DEAD, Y_BAND, Y_DEAD
+from geometry.FractionField use decide_leℚ, decide_ltℚ, frac-cast, inv-cast, ℚ_F, ℚ_O
+from geometry.RealField use L, decide_lt, ℝ_F, ℝ_O
+from geometry.Reals use ℝ_angles
+from geometry.Basic ℚ_F ℚ_O decide_ltℚ use
+    pick as pickℚ, abs as absℚ, clip as clipℚ, max as maxℚ, min as minℚ
+from geometry.Basic ℝ_F ℝ_O decide_lt use abs, clip, max, min, pick
+from geometry.Integrator ℚ_F ℚ_O decide_ltℚ use
+    cmdForward as cmdForwardℚ, cmdLateral as cmdLateralℚ, cmdYaw as cmdYawℚ, codeIntegrate as codeIntegrateℚ, integrate as integrateℚ
+from geometry.Integrator ℝ_F ℝ_O decide_lt use cmdForward, cmdLateral, cmdYaw, codeIntegrate, integrate
+from geometry.LoadSharing ℚ_F ℚ_O decide_ltℚ use
+    codeShiftStep as codeShiftStepℚ, shiftStep as shiftStepℚ
+from geometry.LoadSharing ℝ_F ℝ_O decide_lt use codeShiftStep, shiftStep
+from geometry.LiftGate ℝ_F ℝ_O decide_lt ℝ_angles use clearOk, evenOk, goodStep, levelOk, share, shareOk, steadyOk
+
+abbrev r : ℚ → ℝ
+r = rat
+
+neg-cast : (x : ℚ) → r (Q.neg x) ≡ C.neg (r x)
+neg-cast x = rat-neg (algebra ℝ) x
+
+-- a choice made on fractions is the choice made on the reals
+pick-cast : {P P' : Type 0} (d : Dec P) (d' : Dec P') (a b : ℚ) (a' b' : ℝ)
+    → (P ↔ P') → r a ≡ a' → r b ≡ b' → r (pickℚ d a b) ≡ pick d' a' b'
+unfolding pickℚ
+pick-cast (yes p) (yes p') a b a' b' i e f = e
+pick-cast (yes p) (no n) a b a' b' i e f = absurd (n (i.0 p))
+pick-cast (no n) (yes p') a b a' b' i e f = absurd (n (i.1 p'))
+pick-cast (no n) (no n') a b a' b' i e f = f
+
+lt-to : (x y : ℚ) {x' y' : ℝ} → r x ≡ x' → r y ≡ y' → ((x Q.< y) ↔ (x' < y'))
+lt-to x y e f =
+    (λ h. subst (λ w. w < _) e (subst (λ w. r x < w) f ((rat-lt ℝ x y).0 h)),
+      λ h. (rat-lt ℝ x y).1 (subst (λ w. w < r y) (sym e) (subst (λ w. _ < w) (sym f) h)))
+
+le-to : (x y : ℚ) {x' y' : ℝ} → r x ≡ x' → r y ≡ y' → ((x Q.≤ y) ↔ (x' ≤ y'))
+le-to x y e f =
+    (λ h. subst (λ w. w ≤ _) e (subst (λ w. r x ≤ w) f (rat_mono ℝ x y h)),
+      λ h. RatLaws.stable x y λ l.
+        not-lt_of_≤ _ _ (subst (λ w. w ≤ r y) (sym e) (subst (λ w. _ ≤ w) (sym f) h))
+          ((rat-lt ℝ y x).0 l))
+
+abs-cast : (x : ℚ) → r (absℚ x) ≡ abs (r x)
+unfolding absℚ
+abs-cast x = pick-cast _ _ _ _ _ _ (lt-to x Q.𝟘 refl refl) (neg-cast x) refl
+
+-- A threshold is below `|e|` as real numbers exactly when it is as fractions, and likewise above it.
+pub lt_abs_cast : (c e : ℚ) → (r c < abs (r e)) ↔ (c Q.< absℚ e)
+lt_abs_cast c e = let i = lt-to c (absℚ e) refl (abs-cast e) in (i.1, i.0)
+
+pub abs_lt_cast : (e c : ℚ) → (abs (r e) < r c) ↔ (absℚ e Q.< c)
+abs_lt_cast e c = let i = lt-to (absℚ e) c (abs-cast e) refl in (i.1, i.0)
+
+-- ---- numbers
+pub clip_cast : (x lo hi : ℚ) → r (clipℚ x lo hi) ≡ clip (r x) (r lo) (r hi)
+unfolding clipℚ minℚ maxℚ
+clip_cast x lo hi =
+    let top = pick-cast (decide_ltℚ x lo) (decide_lt (r x) (r lo)) lo x _ _ (lt-to x lo refl refl) refl refl in
+    pick-cast _ _ _ _ _ _ (lt-to hi _ refl top) refl top
+
+-- the same with the three limits given by what they are among the reals
+clip-to : (x lo hi : ℚ) {x' lo' hi' : ℝ}
+    → r x ≡ x' → r lo ≡ lo' → r hi ≡ hi' → r (clipℚ x lo hi) ≡ clip x' lo' hi'
+clip-to x lo hi {x'} {lo'} e f g =
+    clip_cast x lo hi ∙ ap₂ (λ a b. clip a b (r hi)) e f ∙ ap (clip x' lo') g
+
+mul-to : (x y : ℚ) {y' : ℝ} → r y ≡ y' → r (x Q.* y) ≡ r x * y'
+mul-to x y e = rat-mul x y ∙ ap (r x *◌) e
+
+to-mul : (x y : ℚ) {x' : ℝ} → r x ≡ x' → r (x Q.* y) ≡ x' * r y
+to-mul x y e = rat-mul x y ∙ ap (◌* r y) e
+
+neg-to : (x : ℚ) {x' : ℝ} → r x ≡ x' → r (Q.neg x) ≡ C.neg x'
+neg-to x e = neg-cast x ∙ ap C.neg e
+
+add-to : (x y : ℚ) {x' y' : ℝ} → r x ≡ x' → r y ≡ y' → r (x Q.+ y) ≡ x' + y'
+add-to x y e f = rat-add x y ∙ ap₂ ◌+◌ e f
+
+pub integrate_cast : (i e band dead limit : ℚ)
+    → r (codeIntegrateℚ i e band dead limit) ≡ codeIntegrate (r i) (r e) (r band) (r dead) (r limit)
+unfolding codeIntegrateℚ integrateℚ
+integrate_cast i e band dead limit =
+    pick-cast _ _ _ _ _ _ (lt-to band _ refl (abs-cast e)) (mul-to i _ LEAK_OUT_cast)
+      (pick-cast _ _ _ _ _ _ (lt-to dead _ refl (abs-cast e))
+        (clip-to _ _ _ (add-to _ _ refl (mul-to e _ INTEGRATE_STEP_cast)) (neg-cast limit) refl)
+        (mul-to i _ LEAK_DEAD_cast))
+
+-- `carry_math.integrate_forward`
+unfoldable pub integrateForward : (ix bx band : ℚ) → ℚ
+integrateForward ix bx band = codeIntegrateℚ ix bx band X_DEADℚ IX_LIMITℚ
+
+pub integrateForward_cast : (ix bx band : ℚ)
+    → r (integrateForward ix bx band) ≡ codeIntegrate (r ix) (r bx) (r band) X_DEAD IX_LIMIT
+unfolding integrateForward
+integrateForward_cast ix bx band =
+    integrate_cast ix bx band X_DEADℚ IX_LIMITℚ
+    ∙ ap₂ (codeIntegrate (r ix) (r bx) (r band)) X_DEAD_cast IX_LIMIT_cast
+
+-- `carry_math.integrate_lateral`
+unfoldable pub integrateLateral : (iy ey : ℚ) → ℚ
+integrateLateral iy ey = codeIntegrateℚ iy ey Y_BANDℚ Y_DEADℚ IY_LIMITℚ
+
+pub integrateLateral_cast : (iy ey : ℚ)
+    → r (integrateLateral iy ey) ≡ codeIntegrate (r iy) (r ey) Y_BAND Y_DEAD IY_LIMIT
+unfolding integrateLateral
+integrateLateral_cast iy ey =
+    integrate_cast iy ey Y_BANDℚ Y_DEADℚ IY_LIMITℚ
+    ∙ ap₂ (codeIntegrate (r iy) (r ey) (r Y_BANDℚ)) Y_DEAD_cast IY_LIMIT_cast
+    ∙ ap (λ w. codeIntegrate (r iy) (r ey) w Y_DEAD IY_LIMIT) Y_BAND_cast
+
+-- `carry_math.integrate_yaw`
+unfoldable pub integrateYaw : (iw yerr : ℚ) → ℚ
+integrateYaw iw yerr = codeIntegrateℚ iw yerr W_BANDℚ W_DEADℚ IW_LIMITℚ
+
+pub integrateYaw_cast : (iw yerr : ℚ)
+    → r (integrateYaw iw yerr) ≡ codeIntegrate (r iw) (r yerr) W_BAND W_DEAD IW_LIMIT
+unfolding integrateYaw
+integrateYaw_cast iw yerr =
+    integrate_cast iw yerr W_BANDℚ W_DEADℚ IW_LIMITℚ
+    ∙ ap₂ (codeIntegrate (r iw) (r yerr) (r W_BANDℚ)) W_DEAD_cast IW_LIMIT_cast
+    ∙ ap (λ w. codeIntegrate (r iw) (r yerr) w W_DEAD IW_LIMIT) W_BAND_cast
+
+pub cmdForward_cast : (vff bx ix vmax : ℚ)
+    → r (cmdForwardℚ vff bx ix vmax) ≡ cmdForward (r vff) (r bx) (r ix) (r vmax)
+unfolding cmdForwardℚ
+cmdForward_cast vff bx ix vmax =
+    clip-to _ _ _ (add-to _ _ (add-to _ _ refl (to-mul _ bx KP_X_cast)) (to-mul _ ix KI_X_cast))
+      (neg-to _ V_BACK_cast) refl
+
+pub cmdLateral_cast : (ey iy side yff : ℚ)
+    → r (cmdLateralℚ ey iy side yff) ≡ cmdLateral (r ey) (r iy) (r side) (r yff)
+unfolding cmdLateralℚ
+cmdLateral_cast ey iy side yff =
+    clip-to _ _ _ (add-to _ _ (add-to _ _ refl (to-mul _ ey KP_Y_cast)) (to-mul _ iy KI_Y_cast))
+      (neg-cast side) refl
+
+pub cmdYaw_cast : (yerr iw turn : ℚ) → r (cmdYawℚ yerr iw turn) ≡ cmdYaw (r yerr) (r iw) (r turn)
+unfolding cmdYawℚ
+cmdYaw_cast yerr iw turn =
+    clip-to _ _ _ (add-to _ _ (to-mul _ yerr KP_W_cast) (to-mul _ iw KI_W_cast)) (neg-cast turn) refl
+
+pub shiftStep_cast : (shift err dt : ℚ)
+    → r (codeShiftStepℚ shift err dt) ≡ codeShiftStep (r shift) (r err) (r dt)
+unfolding codeShiftStepℚ shiftStepℚ
+shiftStep_cast shift err dt =
+    pick-cast _ _ _ _ _ _ (lt-to _ _ SHARE_DEAD_cast (abs-cast err))
+      (clip-to _ _ _
+        (add-to _ _ refl (rat-mul _ dt ∙ ap (◌* r dt) (to-mul _ err BALANCE_GAIN_cast)))
+        (neg-to _ TRIM_MAX_cast) TRIM_MAX_cast)
+      refl
+
+-- `carry_math.share(load, total)`
+unfoldable pub shareℚ : ℚ → ℚ → ℚ
+shareℚ a t = pickℚ (decide_ltℚ MIN_LOADℚ t) (a Q./ t) Q.𝟘
+
+pub share_cast : (a t : ℚ) → r (shareℚ a t) ≡ share (r a) (r t)
+unfolding shareℚ share pickℚ
+share_cast a t =
+    pick-cast _ _ _ _ _ _ (lt-to _ t MIN_LOAD_cast refl) (rat-mul a _ ∙ ap (r a *◌) (inv-cast t)) refl
+
+-- `carry_math.good_step(good, ok, dt)`
+unfoldable pub goodStepℚ : ℚ → Bool → ℚ → ℚ
+goodStepℚ good true dt = good Q.+ dt
+goodStepℚ good false dt = Q.𝟘
+
+pub goodStep_cast : (good : ℚ) (ok : Bool) (dt : ℚ)
+    → r (goodStepℚ good ok dt) ≡ goodStep (r good) ok (r dt)
+unfolding goodStepℚ goodStep
+goodStep_cast good true dt = rat-add good dt
+goodStep_cast good false dt = refl
+
+-- ---- yes/no tests
+unfoldable pub clearOkℚ : ℚ → Bool
+clearOkℚ clear = decide (decide_ltℚ (LIFT_CLEARℚ Q.- CLEAR_SLACKℚ) clear)
+
+unfoldable pub levelOkℚ : ℚ → ℚ → Bool
+levelOkℚ tilt roll = decide (decide_ltℚ (absℚ tilt) LEVELℚ) && decide (decide_ltℚ (absℚ roll) ROLLℚ)
+
+unfoldable pub shareOkℚ : ℚ → Bool
+shareOkℚ s = decide (decide_ltℚ (absℚ (s Q.- Q.𝟙 Q./ Q.nat 2)) BALANCEDℚ)
+
+unfoldable pub evenOkℚ : ℚ → ℚ → Bool
+evenOkℚ sA sB = shareOkℚ sA && shareOkℚ sB
+
+unfoldable pub steadyOkℚ : ℚ → Bool
+steadyOkℚ good = decide (decide_leℚ HOLD_Sℚ good)
+
+sub-to : (x y : ℚ) {x' y' : ℝ} → r x ≡ x' → r y ≡ y' → r (x Q.- y) ≡ x' - y'
+sub-to x y e f = rat-add x (Q.neg y) ∙ ap₂ ◌+◌ e (neg-to y f)
+
+test : {P : Type 0} {P' : Type 0} (d : Dec P) → (P ↔ P') → ((decide d ≡ true) ↔ P')
+test d i = (λ h. i.0 ((decide_iff d).0 h), λ h. (decide_iff d).1 (i.1 h))
+
+pub clearOk_iff : (clear : ℚ) → (clearOkℚ clear ≡ true) ↔ clearOk (r clear)
+unfolding clearOkℚ
+clearOk_iff clear =
+    test _ (lt-to _ clear (sub-to _ _ LIFT_CLEAR_cast CLEAR_SLACK_cast) refl)
+
+both : (a b : Bool) {P P' : Type 0}
+    → ((a ≡ true) ↔ P) → ((b ≡ true) ↔ P') → (((a && b) ≡ true) ↔ (P × P'))
+both a b i j =
+    (λ h. let (p, q) = (and-eq-true_iff a b).0 h in (i.0 p, j.0 q),
+      λ h. (and-eq-true_iff a b).1 (i.1 h.0, j.1 h.1))
+
+pub levelOk_iff : (tilt roll : ℚ) → (levelOkℚ tilt roll ≡ true) ↔ levelOk (r tilt) (r roll)
+unfolding levelOkℚ
+levelOk_iff tilt roll =
+    both _ _ (test _ (lt-to _ _ (abs-cast tilt) LEVEL_cast)) (test _ (lt-to _ _ (abs-cast roll) ROLL_cast))
+
+pub shareOk_iff : (s : ℚ) → (shareOkℚ s ≡ true) ↔ shareOk (r s)
+unfolding shareOkℚ
+shareOk_iff s =
+    test _
+      (lt-to _ _ (abs-cast _ ∙ ap abs (sub-to s _ refl (rat-mul _ _ ∙ ap (r Q.𝟙 *◌) (inv-cast _))))
+        BALANCED_cast)
+
+pub evenOk_iff : (sA sB : ℚ) → (evenOkℚ sA sB ≡ true) ↔ evenOk (r sA) (r sB)
+unfolding evenOkℚ
+evenOk_iff sA sB = both _ _ (shareOk_iff sA) (shareOk_iff sB)
+
+pub steadyOk_iff : (good : ℚ) → (steadyOkℚ good ≡ true) ↔ steadyOk (r good)
+unfolding steadyOkℚ
+steadyOk_iff good = test _ (le-to _ good HOLD_S_cast refl)

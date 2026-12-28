@@ -1,0 +1,627 @@
+//! The step decisions of the two-robot carry: a port of carry/steps.bend.
+//!
+//! Every clause that has a name other than `is` is a law of LAWS.bend under the same name. An `is` clause says that
+//! the code computes the definition of that name in specs/, which is what callers may rely on.
+//! Units: dmm tenths of a millimetre, mdeg thousandths of a degree, dmrad tenths of a milliradian, mN millinewtons,
+//! ticks of 20 ms counted from 1, a share as its distance from one half in parts per ten thousand.
+
+#![targets("x86_64-linux")]
+
+#[derive(Clone, Copy)]
+pub enum Step {
+    Approach, // walk to the line behind the pickup rack
+    Prepare,  // "ready" to the host: palms up, hands just below the bar
+    Reach,    // step in until the hands are under the bar
+    Seat,     // bring the palms up onto the bar
+    Grip,     // close the fingers; the grips engage as this step ends
+    Lift,     // straight up, until the lift check has held
+    Carry,    // walk the bar to the far rack
+    Lower,    // set it down on the rack
+    LetGo,    // open the hands; the grips release during this step
+    Retreat,  // step back
+}
+
+/// Why a carry is called off.
+#[derive(Clone, Copy)]
+pub enum Why { Fell, Tipped, NoLineUp, NotSquare, NoSeat, NotClear, NotLevel, NotEven, TooSlow, NoSetDown, OffRack }
+
+/// What a verdict does to the grips.
+#[derive(Clone, Copy)]
+pub enum Grips { Same, Engage, Release }
+
+#[derive(Clone, Copy)]
+pub enum Verdict {
+    Go(Step, Grips), // be in this step next tick
+    Finish,          // delivered and stepped back
+    Abort(Why),      // call it off and release the grips
+}
+
+#[derive(Clone, Copy)]
+pub enum Watch { AllWell, CallOff(Why) }
+
+/// The step the pair is in, with the facts that the host measured for it this tick.
+#[derive(Clone, Copy)]
+pub enum Now {
+    AtApproach { lined_up: bool, late: bool },
+    AtReady { turned: bool, hands_low: bool, late: bool },
+    AtReach { in_place: bool, late: bool, off_line: bool },
+    AtSeat { seated: bool, late: bool, hands_off: bool },
+    AtGrip { closed: bool },
+    AtLift { clear: bool, level: bool, even: bool, steady: bool, late: bool },
+    AtCarry { at_rack: bool, late: bool },
+    AtLower { down: bool, unloaded: bool, settled: bool, late: bool },
+    AtLetGo { opened: bool, away: bool },
+    AtRetreat { back: bool, late: bool, on_rack: bool },
+}
+
+/// Asked first in every step: is a robot down, or tipping while the grips hold the bar?
+#[total]
+pub fn watch(fallen: bool, held: bool, tipping: bool) -> Watch
+    ensures is { result ≡ specs.watch fallen held tipping }
+    ensures tipping_is_called_off_as_tipping { fallen ≡ false → held ≡ true → tipping ≡ true → result ≡ types.CallOff types.Tipped }
+    ensures steady_pair_is_left_alone { fallen ≡ false → tipping ≡ false → result ≡ types.AllWell }
+    ensures lean_without_a_grip_is_not_an_alarm { fallen ≡ false → held ≡ false → result ≡ types.AllWell }
+{
+    if fallen {
+        Watch::CallOff(Why::Fell)
+    } else if held && tipping {
+        Watch::CallOff(Why::Tipped)
+    } else {
+        Watch::AllWell
+    }
+}
+
+/// Asked after the arms and legs have moved for this tick: stay in the step, go on, or call it off.
+#[total]
+pub fn decide(now: Now) -> Verdict
+    ensures is { result ≡ specs.decide now }
+    // safety
+    ensures lift_moves_off_only_after_the_check { (clear level even steady late : Bool) → now ≡ types.AtLift clear level even steady late → specs.goes_to result types.Carry ≡ true → (clear ≡ true) × (level ≡ true) × (even ≡ true) × (steady ≡ true) }
+    ensures only_the_grip_step_engages { specs.engages result ≡ true → specs.step_of now ≡ types.Grip }
+    ensures grip_waits_for_the_hands_to_close { (closed : Bool) → now ≡ types.AtGrip closed → closed ≡ false → result ≡ types.Go types.Grip types.Same }
+    ensures seat_goes_on_only_with_hands_on_the_bar { (seated late hands_off : Bool) → now ≡ types.AtSeat seated late hands_off → specs.goes_to result types.Grip ≡ true → ((seated ≡ true) ⊎ (late ≡ true)) × (hands_off ≡ false) }
+    ensures steps_go_forward_one_at_a_time { specs.in_order (specs.step_of now) result ≡ true }
+    ensures set_down_goes_on_only_when_resting { (down unloaded settled late : Bool) → now ≡ types.AtLower down unloaded settled late → specs.goes_to result types.LetGo ≡ true → (down ≡ true) × (unloaded ≡ true) × (settled ≡ true) }
+    ensures set_down_is_called_off_only_by_its_timeout { (down unloaded settled late : Bool) → now ≡ types.AtLower down unloaded settled late → specs.calls_off result ≡ true → late ≡ true }
+    ensures planned_release_only_in_let_go { specs.releases result ≡ true → specs.step_of now ≡ types.LetGo }
+    ensures let_go_holds_until_the_hands_open { (opened away : Bool) → now ≡ types.AtLetGo opened away → opened ≡ false → away ≡ false → result ≡ types.Go types.LetGo types.Same }
+    // liveness: each step goes on when its own condition holds
+    ensures approach_advances { (lined_up late : Bool) → now ≡ types.AtApproach lined_up late → lined_up ≡ true → result ≡ types.Go types.Prepare types.Same }
+    ensures ready_advances { (turned hands_low late : Bool) → now ≡ types.AtReady turned hands_low late → turned ≡ true → hands_low ≡ true → result ≡ types.Go types.Reach types.Same }
+    ensures reach_advances { (in_place late off_line : Bool) → now ≡ types.AtReach in_place late off_line → in_place ≡ true → off_line ≡ false → result ≡ types.Go types.Seat types.Same }
+    ensures seat_advances { (seated late hands_off : Bool) → now ≡ types.AtSeat seated late hands_off → seated ≡ true → hands_off ≡ false → result ≡ types.Go types.Grip types.Same }
+    ensures grip_closes_on_the_bar { (closed : Bool) → now ≡ types.AtGrip closed → closed ≡ true → result ≡ types.Go types.Lift types.Engage }
+    ensures lift_advances_when_the_check_passes { (clear level even steady late : Bool) → now ≡ types.AtLift clear level even steady late → clear ≡ true → level ≡ true → even ≡ true → steady ≡ true → result ≡ types.Go types.Carry types.Same }
+    ensures carry_advances { (at_rack late : Bool) → now ≡ types.AtCarry at_rack late → at_rack ≡ true → result ≡ types.Go types.Lower types.Same }
+    ensures lower_advances { (down unloaded settled late : Bool) → now ≡ types.AtLower down unloaded settled late → down ≡ true → unloaded ≡ true → settled ≡ true → result ≡ types.Go types.LetGo types.Same }
+    ensures let_go_opens_the_hands { (opened away : Bool) → now ≡ types.AtLetGo opened away → opened ≡ true → away ≡ false → result ≡ types.Go types.LetGo types.Release }
+    ensures let_go_advances { (opened away : Bool) → now ≡ types.AtLetGo opened away → away ≡ true → result ≡ types.Go types.Retreat types.Release }
+    ensures retreat_finishes { (back late on_rack : Bool) → now ≡ types.AtRetreat back late on_rack → back ≡ true → on_rack ≡ true → result ≡ types.Finish }
+    // the time limits, each an assumption for the person to confirm (see LAWS.bend)
+    ensures lower_times_out_and_lets_go { (down unloaded settled late : Bool) → now ≡ types.AtLower down unloaded settled late → late ≡ true → (down ≡ false) ⊎ (unloaded ≡ false) ⊎ (settled ≡ false) → result ≡ types.Abort types.NoSetDown }
+    ensures approach_times_out { (lined_up late : Bool) → now ≡ types.AtApproach lined_up late → lined_up ≡ false → late ≡ true → result ≡ types.Abort types.NoLineUp }
+    ensures lift_times_out { (clear level even steady late : Bool) → now ≡ types.AtLift clear level even steady late → late ≡ true → (clear ≡ false) ⊎ (level ≡ false) ⊎ (even ≡ false) ⊎ (steady ≡ false) → specs.calls_off result ≡ true }
+    ensures carry_times_out_and_drops_the_bar { (at_rack late : Bool) → now ≡ types.AtCarry at_rack late → at_rack ≡ false → late ≡ true → result ≡ types.Abort types.TooSlow }
+    ensures ready_times_out_and_goes_on { (turned hands_low late : Bool) → now ≡ types.AtReady turned hands_low late → turned ≡ true → late ≡ true → result ≡ types.Go types.Reach types.Same }
+    ensures reach_times_out_and_goes_on { (in_place late off_line : Bool) → now ≡ types.AtReach in_place late off_line → late ≡ true → off_line ≡ false → result ≡ types.Go types.Seat types.Same }
+    ensures seat_times_out_and_goes_on { (seated late hands_off : Bool) → now ≡ types.AtSeat seated late hands_off → late ≡ true → hands_off ≡ false → result ≡ types.Go types.Grip types.Same }
+    ensures retreat_times_out_and_finishes { (back late on_rack : Bool) → now ≡ types.AtRetreat back late on_rack → late ≡ true → on_rack ≡ true → result ≡ types.Finish }
+{
+    match now {
+        Now::AtApproach { lined_up, late } => {
+            if lined_up {
+                Verdict::Go(Step::Prepare, Grips::Same)
+            } else if late {
+                Verdict::Abort(Why::NoLineUp)
+            } else {
+                Verdict::Go(Step::Approach, Grips::Same)
+            }
+        }
+        // late, the pair steps in with its hands where they are
+        Now::AtReady { turned, hands_low, late } => {
+            if turned && (hands_low || late) { Verdict::Go(Step::Reach, Grips::Same) } else { Verdict::Go(Step::Prepare, Grips::Same) }
+        }
+        Now::AtReach { in_place, late, off_line } => {
+            if !(in_place || late) {
+                Verdict::Go(Step::Reach, Grips::Same)
+            } else if off_line {
+                Verdict::Abort(Why::NotSquare)
+            } else {
+                Verdict::Go(Step::Seat, Grips::Same)
+            }
+        }
+        Now::AtSeat { seated, late, hands_off } => {
+            if !(seated || late) {
+                Verdict::Go(Step::Seat, Grips::Same)
+            } else if hands_off {
+                Verdict::Abort(Why::NoSeat)
+            } else {
+                Verdict::Go(Step::Grip, Grips::Same)
+            }
+        }
+        // the only verdict that closes the grips
+        Now::AtGrip { closed } => {
+            if closed { Verdict::Go(Step::Lift, Grips::Engage) } else { Verdict::Go(Step::Grip, Grips::Same) }
+        }
+        Now::AtLift { clear, level, even, steady, late } => {
+            if clear && level && even && steady {
+                Verdict::Go(Step::Carry, Grips::Same)
+            } else if !late {
+                Verdict::Go(Step::Lift, Grips::Same)
+            } else if !clear {
+                Verdict::Abort(Why::NotClear)
+            } else if !level {
+                Verdict::Abort(Why::NotLevel)
+            } else {
+                Verdict::Abort(Why::NotEven)
+            }
+        }
+        Now::AtCarry { at_rack, late } => {
+            if at_rack {
+                Verdict::Go(Step::Lower, Grips::Same)
+            } else if late {
+                Verdict::Abort(Why::TooSlow)
+            } else {
+                Verdict::Go(Step::Carry, Grips::Same)
+            }
+        }
+        Now::AtLower { down, unloaded, settled, late } => {
+            if down && unloaded && settled {
+                Verdict::Go(Step::LetGo, Grips::Same)
+            } else if late {
+                Verdict::Abort(Why::NoSetDown)
+            } else {
+                Verdict::Go(Step::Lower, Grips::Same)
+            }
+        }
+        // the only verdicts that open the grips while the carry goes on
+        Now::AtLetGo { opened, away } => {
+            if away {
+                Verdict::Go(Step::Retreat, Grips::Release)
+            } else if opened {
+                Verdict::Go(Step::LetGo, Grips::Release)
+            } else {
+                Verdict::Go(Step::LetGo, Grips::Same)
+            }
+        }
+        Now::AtRetreat { back, late, on_rack } => {
+            if !(back || late) {
+                Verdict::Go(Step::Retreat, Grips::Same)
+            } else if on_rack {
+                Verdict::Finish
+            } else {
+                Verdict::Abort(Why::OffRack)
+            }
+        }
+    }
+}
+
+// ---- the carry as a machine, for the laws about a whole run
+
+#[derive(Clone, Copy)]
+pub enum State {
+    On(Step, bool), // running: its step, and whether the grips are engaged
+    Over(bool),     // ended: whether the grips are engaged
+}
+
+/// Everything the host measures in one tick. p, q, r, u, v are the facts of the step the machine is in, in `Now`'s order.
+#[derive(Clone, Copy)]
+pub struct Seen { pub fallen: bool, pub tipping: bool, pub p: bool, pub q: bool, pub r: bool, pub u: bool, pub v: bool }
+
+#[total]
+pub fn view(s: Step, k: Seen) -> Now
+    ensures is { result ≡ specs.view s k.p k.q k.r k.u k.v }
+{
+    match s {
+        Step::Approach => Now::AtApproach { lined_up: k.p, late: k.q },
+        Step::Prepare => Now::AtReady { turned: k.p, hands_low: k.q, late: k.r },
+        Step::Reach => Now::AtReach { in_place: k.p, late: k.q, off_line: k.r },
+        Step::Seat => Now::AtSeat { seated: k.p, late: k.q, hands_off: k.r },
+        Step::Grip => Now::AtGrip { closed: k.p },
+        Step::Lift => Now::AtLift { clear: k.p, level: k.q, even: k.r, steady: k.u, late: k.v },
+        Step::Carry => Now::AtCarry { at_rack: k.p, late: k.q },
+        Step::Lower => Now::AtLower { down: k.p, unloaded: k.q, settled: k.r, late: k.u },
+        Step::LetGo => Now::AtLetGo { opened: k.p, away: k.q },
+        Step::Retreat => Now::AtRetreat { back: k.p, late: k.q, on_rack: k.r },
+    }
+}
+
+/// One tick: ask `watch`, and if all is well ask `decide` about the step the machine is in, then do what it says.
+#[total]
+pub fn tick(st: State, k: Seen) -> State
+    ensures is { result ≡ specs.tick st k }
+    ensures tipping_carrier_always_lets_go { (s : types.Step) → st ≡ types.On s true → k.tipping ≡ true → result ≡ types.Over false }
+    ensures fallen_robot_always_ends_the_carry { (s : types.Step) (held : Bool) → st ≡ types.On s held → k.fallen ≡ true → result ≡ types.Over false }
+{
+    match st {
+        State::Over(held) => State::Over(held),
+        State::On(s, held) => match watch(k.fallen, held, k.tipping) {
+            Watch::CallOff(_why) => State::Over(false),
+            Watch::AllWell => match decide(view(s, k)) {
+                Verdict::Go(to, Grips::Same) => State::On(to, held),
+                Verdict::Go(to, Grips::Engage) => State::On(to, true),
+                Verdict::Go(to, Grips::Release) => State::On(to, false),
+                Verdict::Finish => State::Over(false),
+                Verdict::Abort(_why) => State::Over(false),
+            },
+        },
+    }
+}
+
+/// Tick after tick, for any sequence of measurements.
+#[total]
+pub fn run(ticks: &[Seen], start: State) -> State
+    ensures is { result ≡ specs.run ticks.now start }
+    ensures carry_always_ends_released { start ≡ types.On types.Approach false → specs.grips_ok result ≡ true }
+{
+    let mut st = start;
+    for &k in ticks {
+        st = tick(st, k);
+    }
+    st
+}
+
+// ==== the raw layer: readings in, verdicts out
+
+// dmm: a robot is this close to its staging spot, fore-aft (under)
+pub const APPROACH_FORE: u32 = 1200;
+// dmm: ... and sideways (under)
+pub const APPROACH_SIDE: u32 = 800;
+// dmrad: ... and faces the bar this squarely (under)
+pub const APPROACH_YAW: u32 = 1200;
+// ticks: approach is late from this tick on (45 s)
+pub const APPROACH_LATE: u32 = 2250;
+// ticks: the palms have turned up from this tick on (1.4 s)
+pub const READY_TURNED: u32 = 70;
+// dmm: both hands this close to their place under the bar (under)
+pub const READY_HANDS: u32 = 200;
+// ticks (4 s)
+pub const READY_LATE: u32 = 200;
+// dmm (under)
+pub const REACH_FORE: u32 = 400;
+// dmm (under)
+pub const REACH_SIDE: u32 = 200;
+// dmrad (under)
+pub const REACH_YAW: u32 = 500;
+// dmm: a robot further than this to the side of its lane is off line (over)
+pub const REACH_OFF: u32 = 500;
+// ticks (14 s; the clock in sim/carry.py passes it one tick later)
+pub const REACH_LATE: u32 = 701;
+// dmm: every hand this close to the bar's centre line (under)
+pub const SEAT_HANDS: u32 = 120;
+// dmm: each robot's hands this close to centred on its slot (under)
+pub const SEAT_SIDE: u32 = 120;
+// mdeg: each robot faces the bar this squarely (under)
+pub const SEAT_SQUARE: u32 = 2500;
+// ticks: not before half a second in the step
+pub const SEAT_MIN: u32 = 25;
+// dmm: a hand further than this from the bar's centre line is off the bar (over)
+pub const SEAT_FAR: u32 = 350;
+// ticks (7 s; one tick later, as in reach)
+pub const SEAT_LATE: u32 = 351;
+// ticks: the fingers have closed from this tick on (0.7 s)
+pub const GRIP_CLOSED: u32 = 35;
+// dmm: the bar's centre must be MORE than this above where it rested (38.0 mm)
+pub const LIFT_CLEAR: u32 = 380;
+// mdeg: its long axis must be less than this from level (1.5 degrees)
+pub const LIFT_TILT: u32 = 1500;
+// mdeg: its section must be turned less than this about that axis (2 degrees)
+pub const LIFT_ROLL: u32 = 2000;
+// parts per 10000: each robot's share must be less than this from one half (8 %)
+pub const LIFT_SHARE: u32 = 800;
+// ticks: the three must have held this many ticks without a break (0.6 s)
+pub const LIFT_HOLD: u32 = 30;
+// ticks (10 s; one tick later)
+pub const LIFT_LATE: u32 = 501;
+// dmm: the planned walk has at most this much left (0.1 mm)
+pub const CARRY_LEFT: u32 = 1;
+// dmm: the bar is this close to the far rack, fore-aft (under)
+pub const CARRY_BAR: u32 = 300;
+// ticks: not before 2 s of walking
+pub const CARRY_MIN: u32 = 100;
+// ticks (60 s)
+pub const CARRY_LATE: u32 = 3000;
+// dmm: the bar's centre is less than this above its resting height (12 mm)
+pub const LOWER_UP: u32 = 120;
+// mN: the hands carry less than this (8 N)
+pub const LOWER_LOAD: u32 = 8000;
+// dmm: ... and the bar's centre is less than this from the far rack, fore-aft (30 mm). The
+// posts reach 60 mm either side of the rack's line; a bar let go further out than that is
+// on a post's edge and rolls off (measured: let go 71 to 88 mm past, rolled 6.9 to 9.9 degrees).
+pub const LOWER_BAR: u32 = 300;
+// mdeg: ... and its section is turned less than this about its long axis (2 degrees)
+pub const LOWER_ROLL: u32 = 2000;
+// ticks: both have held this many ticks without a break (0.3 s, passed on the 16th)
+pub const LOWER_REST: u32 = 16;
+// ticks (12 s; one tick later)
+pub const LOWER_LATE: u32 = 601;
+// ticks: the fingers have opened from this tick on (0.45 s)
+pub const LETGO_OPENED: u32 = 23;
+// ticks: the hands are clear from this tick on (1.5 s)
+pub const LETGO_AWAY: u32 = 75;
+// dmm: a robot is less than this ahead of its step-back mark (8 cm)
+pub const RETREAT_AHEAD: u32 = 800;
+// ticks: not before 2.3 s
+pub const RETREAT_MIN: u32 = 115;
+// dmm: the bar's centre is less than this from the far rack, fore-aft (9 cm)
+pub const RETREAT_BAR: u32 = 900;
+// ticks (7 s; one tick later)
+pub const RETREAT_LATE: u32 = 351;
+// mdeg: a carrier leaning MORE than this from upright is tipping (22 degrees)
+pub const TIP_LEAN: u32 = 22000;
+// mdeg: lean of either robot
+pub const MON_LEAN_LIFT: u32 = 9900;
+pub const MON_LEAN_CARRY: u32 = 15000;
+pub const MON_LEAN_LOWER: u32 = 5200;
+// dmm: the worst hand's distance from the bar's centre line
+pub const MON_HAND_LIFT: u32 = 420;
+pub const MON_HAND_CARRY: u32 = 860;
+pub const MON_HAND_LOWER: u32 = 340;
+// mdeg: the bar's long axis from level
+pub const MON_TILT_LIFT: u32 = 2700;
+pub const MON_TILT_CARRY: u32 = 3300;
+pub const MON_TILT_LOWER: u32 = 1900;
+// mdeg/s: how fast either robot's forward lean is changing
+pub const MON_RATE_LIFT: u32 = 31000;
+pub const MON_RATE_CARRY: u32 = 41000;
+pub const MON_RATE_LOWER: u32 = 18000;
+// mm/s: how fast either robot's standing foot is sliding
+pub const MON_SLIP_LIFT: u32 = 590;
+pub const MON_SLIP_CARRY: u32 = 1100;
+pub const MON_SLIP_LOWER: u32 = 110;
+// mdeg: the bar's roll about its long axis, watched in the carry only
+pub const MON_ROLL_CARRY: u32 = 3200;
+// the largest reading there is; stands where a step has no envelope
+pub const NO_LIMIT: u32 = 4294967295;
+
+/// What the host measured for the step the pair is in, as whole numbers.
+#[derive(Clone, Copy)]
+pub enum Reading {
+    InApproach { fore_a: u32, side_a: u32, yaw_a: u32, fore_b: u32, side_b: u32, yaw_b: u32, ticks: u32 },
+    InReady { hands: u32, ticks: u32 },
+    InReach { fore_a: u32, side_a: u32, yaw_a: u32, off_a: u32, fore_b: u32, side_b: u32, yaw_b: u32, off_b: u32, ticks: u32 },
+    InSeat { hands: u32, far: u32, side_a: u32, yaw_a: u32, side_b: u32, yaw_b: u32, ticks: u32 },
+    InGrip { ticks: u32 },
+    InLift { clear: u32, tilt: u32, roll: u32, share_a: u32, share_b: u32, hold: u32, ticks: u32 },
+    InCarry { left: u32, bar: u32, ticks: u32 },
+    InLower { up: u32, load: u32, bar: u32, roll: u32, rest: u32, ticks: u32 },
+    InLetGo { ticks: u32 },
+    InRetreat { ahead_a: u32, ahead_b: u32, over: u32, bar: u32, ticks: u32 },
+}
+
+/// Every comparison between a reading and a threshold that the steps make.
+#[total]
+pub fn facts_of(r: Reading) -> Now
+    ensures is { result ≡ specs.facts_of r }
+    ensures raw_reading_keeps_its_step { specs.step_of result ≡ specs.step_in r }
+{
+    match r {
+        Reading::InApproach { fore_a, side_a, yaw_a, fore_b, side_b, yaw_b, ticks } => Now::AtApproach {
+            lined_up: (fore_a < APPROACH_FORE && (side_a < APPROACH_SIDE && yaw_a < APPROACH_YAW)) && (fore_b < APPROACH_FORE && (side_b < APPROACH_SIDE && yaw_b < APPROACH_YAW)),
+            late: ticks >= APPROACH_LATE,
+        },
+        Reading::InReady { hands, ticks } => Now::AtReady { turned: ticks >= READY_TURNED, hands_low: hands < READY_HANDS, late: ticks >= READY_LATE },
+        Reading::InReach { fore_a, side_a, yaw_a, off_a, fore_b, side_b, yaw_b, off_b, ticks } => Now::AtReach {
+            in_place: (fore_a < REACH_FORE && (side_a < REACH_SIDE && yaw_a < REACH_YAW)) && (fore_b < REACH_FORE && (side_b < REACH_SIDE && yaw_b < REACH_YAW)),
+            late: ticks >= REACH_LATE,
+            off_line: off_a > REACH_OFF || off_b > REACH_OFF,
+        },
+        Reading::InSeat { hands, far, side_a, yaw_a, side_b, yaw_b, ticks } => Now::AtSeat {
+            seated: hands < SEAT_HANDS && ((side_a < SEAT_SIDE && yaw_a < SEAT_SQUARE) && ((side_b < SEAT_SIDE && yaw_b < SEAT_SQUARE) && ticks >= SEAT_MIN)),
+            late: ticks >= SEAT_LATE,
+            hands_off: far > SEAT_FAR,
+        },
+        Reading::InGrip { ticks } => Now::AtGrip { closed: ticks >= GRIP_CLOSED },
+        Reading::InLift { clear, tilt, roll, share_a, share_b, hold, ticks } => Now::AtLift {
+            clear: clear > LIFT_CLEAR,
+            level: tilt < LIFT_TILT && roll < LIFT_ROLL,
+            even: share_a < LIFT_SHARE && share_b < LIFT_SHARE,
+            steady: hold >= LIFT_HOLD,
+            late: ticks >= LIFT_LATE,
+        },
+        Reading::InCarry { left, bar, ticks } => Now::AtCarry { at_rack: left <= CARRY_LEFT && (bar < CARRY_BAR && ticks >= CARRY_MIN), late: ticks >= CARRY_LATE },
+        Reading::InLower { up, load, bar, roll, rest, ticks } => Now::AtLower {
+            down: up < LOWER_UP && (bar < LOWER_BAR && roll < LOWER_ROLL),
+            unloaded: load < LOWER_LOAD,
+            settled: rest >= LOWER_REST,
+            late: ticks >= LOWER_LATE,
+        },
+        Reading::InLetGo { ticks } => Now::AtLetGo { opened: ticks >= LETGO_OPENED, away: ticks >= LETGO_AWAY },
+        Reading::InRetreat { ahead_a, ahead_b, over, bar, ticks } => Now::AtRetreat {
+            back: (ahead_a < RETREAT_AHEAD && ahead_b < RETREAT_AHEAD) && ticks >= RETREAT_MIN,
+            late: ticks >= RETREAT_LATE,
+            on_rack: over > 0 && bar < RETREAT_BAR,
+        },
+    }
+}
+
+/// The decision on readings: the same `decide`, on the facts the readings give.
+#[total]
+pub fn decide_raw(r: Reading) -> Verdict
+    // the lift check: 38.0 mm, 1.5 degrees, 2 degrees, 8 %, 30 ticks
+    ensures raw_lift_needs_clearance { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → clear ≤ 380 → specs.goes_to result types.Carry ≡ false }
+    ensures raw_lift_needs_a_level_bar { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → (1500 ≤ tilt) ⊎ (2000 ≤ roll) → specs.goes_to result types.Carry ≡ false }
+    ensures raw_lift_needs_an_even_load { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → (800 ≤ share_a) ⊎ (800 ≤ share_b) → specs.goes_to result types.Carry ≡ false }
+    ensures raw_lift_needs_the_hold { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → hold < 30 → specs.goes_to result types.Carry ≡ false }
+    ensures raw_lift_moves_off_only_within_limits { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → specs.goes_to result types.Carry ≡ true → (380 < clear) × (tilt < 1500) × (roll < 2000) × (share_a < 800) × (share_b < 800) × (30 ≤ hold) }
+    ensures raw_lift_advances { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → 380 < clear → tilt < 1500 → roll < 2000 → share_a < 800 → share_b < 800 → 30 ≤ hold → result ≡ types.Go types.Carry types.Same }
+    ensures raw_lift_gives_up_only_late { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → specs.calls_off result ≡ true → 501 ≤ ticks }
+    // the set-down: 12.0 mm, 8 N, 30.0 mm from the rack, 2 degrees, 16 ticks
+    ensures raw_lower_holds_a_bar_that_is_up { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → 120 ≤ up → specs.goes_to result types.LetGo ≡ false }
+    ensures raw_lower_holds_a_loaded_bar { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → 8000 ≤ load → specs.goes_to result types.LetGo ≡ false }
+    ensures raw_lower_holds_until_settled { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → rest < 16 → specs.goes_to result types.LetGo ≡ false }
+    ensures raw_lower_lets_go_only_within_limits { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → specs.goes_to result types.LetGo ≡ true → (up < 120) × (bar < 300) × (roll < 2000) × (load < 8000) × (16 ≤ rest) }
+    ensures raw_lower_advances { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → up < 120 → load < 8000 → 16 ≤ rest → bar < 300 → roll < 2000 → result ≡ types.Go types.LetGo types.Same }
+    ensures raw_lower_gives_up_only_late { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → specs.calls_off result ≡ true → 601 ≤ ticks }
+    ensures raw_lower_holds_a_bar_off_the_rack { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → 300 ≤ bar → specs.goes_to result types.LetGo ≡ false }
+    ensures raw_lower_holds_a_rolled_bar { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → 2000 ≤ roll → specs.goes_to result types.LetGo ≡ false }
+    ensures raw_lower_lets_go_only_on_the_rack { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → specs.goes_to result types.LetGo ≡ true → (bar < 300) × (roll < 2000) }
+    ensures raw_lower_keeps_hold_of_a_bar_off_the_rack { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → (300 ≤ bar) ⊎ (2000 ≤ roll) → ticks < 601 → result ≡ types.Go types.Lower types.Same }
+    ensures raw_lower_off_the_rack_ends_as_not_set_down { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → (300 ≤ bar) ⊎ (2000 ≤ roll) → 601 ≤ ticks → result ≡ types.Abort types.NoSetDown }
+    ensures raw_lower_lets_go_of_a_bar_resting_on_the_rack { (up load bar roll rest ticks : ℕ) → r ≡ types.InLower up load bar roll rest ticks → specs.lower_check up load bar roll ≡ true → 16 ≤ rest → result ≡ types.Go types.LetGo types.Same }
+    // seat and reach: the hands and the feet
+    ensures raw_seat_never_grips_with_a_hand_off_the_bar { (hands far side_a yaw_a side_b yaw_b ticks : ℕ) → r ≡ types.InSeat hands far side_a yaw_a side_b yaw_b ticks → 350 < far → specs.goes_to result types.Grip ≡ false }
+    ensures raw_seat_goes_on_only_within_limits { (hands far side_a yaw_a side_b yaw_b ticks : ℕ) → r ≡ types.InSeat hands far side_a yaw_a side_b yaw_b ticks → specs.goes_to result types.Grip ≡ true → (((hands < 120) × ((side_a < 120) × (yaw_a < 2500)) × ((side_b < 120) × (yaw_b < 2500)) × (25 ≤ ticks)) ⊎ (351 ≤ ticks)) × (far ≤ 350) }
+    ensures raw_seat_advances { (hands far side_a yaw_a side_b yaw_b ticks : ℕ) → r ≡ types.InSeat hands far side_a yaw_a side_b yaw_b ticks → (hands < 120) × ((side_a < 120) × (yaw_a < 2500)) × ((side_b < 120) × (yaw_b < 2500)) × (25 ≤ ticks) → far ≤ 350 → result ≡ types.Go types.Grip types.Same }
+    ensures raw_reach_never_goes_on_off_line { (fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks : ℕ) → r ≡ types.InReach fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks → (500 < off_a) ⊎ (500 < off_b) → specs.goes_to result types.Seat ≡ false }
+    ensures raw_reach_goes_on_only_within_limits { (fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks : ℕ) → r ≡ types.InReach fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks → specs.goes_to result types.Seat ≡ true → ((((fore_a < 400) × (side_a < 200) × (yaw_a < 500)) × ((fore_b < 400) × (side_b < 200) × (yaw_b < 500))) ⊎ (701 ≤ ticks)) × (off_a ≤ 500) × (off_b ≤ 500) }
+    ensures raw_reach_advances { (fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks : ℕ) → r ≡ types.InReach fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks → ((fore_a < 400) × (side_a < 200) × (yaw_a < 500)) × ((fore_b < 400) × (side_b < 200) × (yaw_b < 500)) → off_a ≤ 500 → off_b ≤ 500 → result ≡ types.Go types.Seat types.Same }
+    // the other steps
+    ensures raw_approach_goes_on_only_lined_up { (fore_a side_a yaw_a fore_b side_b yaw_b ticks : ℕ) → r ≡ types.InApproach fore_a side_a yaw_a fore_b side_b yaw_b ticks → specs.goes_to result types.Prepare ≡ true → ((fore_a < 1200) × (side_a < 800) × (yaw_a < 1200)) × ((fore_b < 1200) × (side_b < 800) × (yaw_b < 1200)) }
+    ensures raw_approach_advances { (fore_a side_a yaw_a fore_b side_b yaw_b ticks : ℕ) → r ≡ types.InApproach fore_a side_a yaw_a fore_b side_b yaw_b ticks → ((fore_a < 1200) × (side_a < 800) × (yaw_a < 1200)) × ((fore_b < 1200) × (side_b < 800) × (yaw_b < 1200)) → result ≡ types.Go types.Prepare types.Same }
+    ensures raw_approach_gives_up_only_late { (fore_a side_a yaw_a fore_b side_b yaw_b ticks : ℕ) → r ≡ types.InApproach fore_a side_a yaw_a fore_b side_b yaw_b ticks → specs.calls_off result ≡ true → 2250 ≤ ticks }
+    ensures raw_ready_goes_on_only_within_limits { (hands ticks : ℕ) → r ≡ types.InReady hands ticks → specs.goes_to result types.Reach ≡ true → (70 ≤ ticks) × ((hands < 200) ⊎ (200 ≤ ticks)) }
+    ensures raw_ready_advances { (hands ticks : ℕ) → r ≡ types.InReady hands ticks → 70 ≤ ticks → hands < 200 → result ≡ types.Go types.Reach types.Same }
+    ensures raw_grip_waits_for_the_hands_to_close { (ticks : ℕ) → r ≡ types.InGrip ticks → ticks < 35 → result ≡ types.Go types.Grip types.Same }
+    ensures raw_grip_closes_on_the_bar { (ticks : ℕ) → r ≡ types.InGrip ticks → 35 ≤ ticks → result ≡ types.Go types.Lift types.Engage }
+    ensures raw_carry_goes_on_only_at_the_rack { (left bar ticks : ℕ) → r ≡ types.InCarry left bar ticks → specs.goes_to result types.Lower ≡ true → (left ≤ 1) × (bar < 300) × (100 ≤ ticks) }
+    ensures raw_carry_advances { (left bar ticks : ℕ) → r ≡ types.InCarry left bar ticks → left ≤ 1 → bar < 300 → 100 ≤ ticks → result ≡ types.Go types.Lower types.Same }
+    ensures raw_carry_gives_up_only_late { (left bar ticks : ℕ) → r ≡ types.InCarry left bar ticks → specs.calls_off result ≡ true → 3000 ≤ ticks }
+    ensures raw_let_go_holds_until_the_hands_open { (ticks : ℕ) → r ≡ types.InLetGo ticks → ticks < 23 → ticks < 75 → result ≡ types.Go types.LetGo types.Same }
+    ensures raw_let_go_opens_the_hands { (ticks : ℕ) → r ≡ types.InLetGo ticks → 23 ≤ ticks → ticks < 75 → result ≡ types.Go types.LetGo types.Release }
+    ensures raw_let_go_steps_back { (ticks : ℕ) → r ≡ types.InLetGo ticks → 75 ≤ ticks → result ≡ types.Go types.Retreat types.Release }
+    ensures raw_retreat_finishes_only_on_the_rack { (ahead_a ahead_b over bar ticks : ℕ) → r ≡ types.InRetreat ahead_a ahead_b over bar ticks → specs.finishes result ≡ true → ((((ahead_a < 800) × (ahead_b < 800)) × (115 ≤ ticks)) ⊎ (351 ≤ ticks)) × (0 < over) × (bar < 900) }
+    ensures raw_retreat_finishes { (ahead_a ahead_b over bar ticks : ℕ) → r ≡ types.InRetreat ahead_a ahead_b over bar ticks → ((ahead_a < 800) × (ahead_b < 800)) × (115 ≤ ticks) → 0 < over → bar < 900 → result ≡ types.Finish }
+    // every time limit binds: from its tick on the pair does not stay in the step
+    ensures raw_approach_ends_at_its_limit { (fore_a side_a yaw_a fore_b side_b yaw_b ticks : ℕ) → r ≡ types.InApproach fore_a side_a yaw_a fore_b side_b yaw_b ticks → 2250 ≤ ticks → specs.goes_to result types.Approach ≡ false }
+    ensures raw_ready_ends_at_its_limit { (hands ticks : ℕ) → r ≡ types.InReady hands ticks → 70 ≤ ticks → 200 ≤ ticks → specs.goes_to result types.Prepare ≡ false }
+    ensures raw_reach_ends_at_its_limit { (fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks : ℕ) → r ≡ types.InReach fore_a side_a yaw_a off_a fore_b side_b yaw_b off_b ticks → 701 ≤ ticks → specs.goes_to result types.Reach ≡ false }
+    ensures raw_seat_ends_at_its_limit { (hands far side_a yaw_a side_b yaw_b ticks : ℕ) → r ≡ types.InSeat hands far side_a yaw_a side_b yaw_b ticks → 351 ≤ ticks → specs.goes_to result types.Seat ≡ false }
+    ensures raw_lift_ends_at_its_limit { (clear tilt roll share_a share_b hold ticks : ℕ) → r ≡ types.InLift clear tilt roll share_a share_b hold ticks → 501 ≤ ticks → specs.goes_to result types.Lift ≡ false }
+    ensures raw_carry_ends_at_its_limit { (left bar ticks : ℕ) → r ≡ types.InCarry left bar ticks → 3000 ≤ ticks → specs.goes_to result types.Carry ≡ false }
+    ensures raw_retreat_ends_at_its_limit { (ahead_a ahead_b over bar ticks : ℕ) → r ≡ types.InRetreat ahead_a ahead_b over bar ticks → 351 ≤ ticks → specs.goes_to result types.Retreat ≡ false }
+    // the raw layer adds no decision of its own
+    ensures raw_decides_on_the_facts { result ≡ specs.decide (specs.facts_of r) }
+    ensures raw_steps_go_forward_one_at_a_time { specs.in_order (specs.step_in r) result ≡ true }
+    ensures raw_only_the_grip_step_engages { specs.engages result ≡ true → specs.step_in r ≡ types.Grip }
+    ensures raw_planned_release_only_in_let_go { specs.releases result ≡ true → specs.step_in r ≡ types.LetGo }
+{
+    decide(facts_of(r))
+}
+
+/// The three tests of the lift check on this tick's readings. The host counts the yes answers in a row into `hold`.
+#[total]
+pub fn lift_check(clear: u32, tilt: u32, roll: u32, share_a: u32, share_b: u32) -> bool
+    ensures raw_lift_check_is_the_three_tests { result ≡ (ltb 380 clear && ((ltb tilt 1500 && ltb roll 2000) && (ltb share_a 800 && ltb share_b 800))) }
+{
+    clear > LIFT_CLEAR && ((tilt < LIFT_TILT && roll < LIFT_ROLL) && (share_a < LIFT_SHARE && share_b < LIFT_SHARE))
+}
+
+/// The tests of the set-down; counted the same way into `rest`.
+#[total]
+pub fn lower_check(up: u32, load: u32, bar: u32, roll: u32) -> bool
+    ensures raw_lower_check_is_the_two_tests { result ≡ ((ltb up 120 && (ltb bar 300 && ltb roll 2000)) && ltb load 8000) }
+{
+    (up < LOWER_UP && (bar < LOWER_BAR && roll < LOWER_ROLL)) && load < LOWER_LOAD
+}
+
+/// The watch on readings: how many robots are down, how many grips are engaged, each robot's lean (mdeg).
+#[total]
+pub fn watch_raw(down: u32, grips: u32, lean_a: u32, lean_b: u32) -> Watch
+    ensures is { result ≡ specs.watch_raw down grips lean_a lean_b }
+    ensures raw_tipping_carrier_lets_go { 0 < grips → (22000 < lean_a) ⊎ (22000 < lean_b) → specs.stops result ≡ true }
+    ensures raw_tipping_is_called_off_as_tipping { down ≡ 0 → 0 < grips → (22000 < lean_a) ⊎ (22000 < lean_b) → result ≡ types.CallOff types.Tipped }
+    ensures raw_fallen_robot_ends_the_carry { 0 < down → result ≡ types.CallOff types.Fell }
+    ensures raw_steady_pair_is_left_alone { down ≡ 0 → lean_a ≤ 22000 → lean_b ≤ 22000 → result ≡ types.AllWell }
+    ensures raw_lean_without_a_grip_is_not_an_alarm { down ≡ 0 → grips ≡ 0 → result ≡ types.AllWell }
+{
+    watch(down > 0, grips > 0, lean_a > TIP_LEAN || lean_b > TIP_LEAN)
+}
+
+// ---- the monitor: the envelope the Lean model assumes, watched every tick
+
+/// Which assumption broke.
+#[derive(Clone, Copy)]
+pub enum Broke { LeanOut, HandOut, TiltOut, RateOut, SlipOut, RollOut }
+
+#[derive(Clone, Copy)]
+pub enum Guard {
+    Proceed,        // go on with the step
+    Alarm(Why),     // as the watch: a robot is down or tipping
+    Outside(Broke), // the carry has left its envelope
+}
+
+/// The limits of one step's envelope.
+#[derive(Clone, Copy)]
+pub struct Limits { pub lean: u32, pub hand: u32, pub tilt: u32, pub rate: u32, pub slip: u32 }
+
+#[total]
+pub fn monitored(s: Step) -> bool
+    ensures is { result ≡ specs.monitored s }
+    ensures mon_envelope_is_watched_in_lift_carry_and_lower { result ≡ (eqb (specs.rank s) 5 || (eqb (specs.rank s) 6 || eqb (specs.rank s) 7)) }
+{
+    match s { Step::Lift | Step::Carry | Step::Lower => true, _ => false }
+}
+
+#[total]
+pub fn watches_roll(s: Step) -> bool
+    ensures is { result ≡ specs.watches_roll s }
+    ensures mon_roll_is_watched_in_the_carry_only { result ≡ eqb (specs.rank s) 6 }
+{
+    match s { Step::Carry => true, _ => false }
+}
+
+#[total]
+pub fn envelope_of(s: Step) -> Limits
+    ensures is { (result.lean ≡ specs.lean_max s) × (result.hand ≡ specs.hand_max s) × (result.tilt ≡ specs.tilt_max s) × (result.rate ≡ specs.rate_max s) × (result.slip ≡ specs.slip_max s) }
+    ensures mon_envelope_of_the_lift { s ≡ types.Lift → (result.lean ≡ 9900) × (result.hand ≡ 420) × (result.tilt ≡ 2700) × (result.rate ≡ 31000) × (result.slip ≡ 590) }
+    ensures mon_envelope_of_the_carry { s ≡ types.Carry → (result.lean ≡ 15000) × (result.hand ≡ 860) × (result.tilt ≡ 3300) × (result.rate ≡ 41000) × (result.slip ≡ 1100) }
+    ensures mon_envelope_of_the_set_down { s ≡ types.Lower → (result.lean ≡ 5200) × (result.hand ≡ 340) × (result.tilt ≡ 1900) × (result.rate ≡ 18000) × (result.slip ≡ 110) }
+{
+    match s {
+        Step::Lift => Limits { lean: MON_LEAN_LIFT, hand: MON_HAND_LIFT, tilt: MON_TILT_LIFT, rate: MON_RATE_LIFT, slip: MON_SLIP_LIFT },
+        Step::Carry => Limits { lean: MON_LEAN_CARRY, hand: MON_HAND_CARRY, tilt: MON_TILT_CARRY, rate: MON_RATE_CARRY, slip: MON_SLIP_CARRY },
+        Step::Lower => Limits { lean: MON_LEAN_LOWER, hand: MON_HAND_LOWER, tilt: MON_TILT_LOWER, rate: MON_RATE_LOWER, slip: MON_SLIP_LOWER },
+        _ => Limits { lean: NO_LIMIT, hand: NO_LIMIT, tilt: NO_LIMIT, rate: NO_LIMIT, slip: NO_LIMIT },
+    }
+}
+
+/// Asked first on every tick, in place of the watch.
+#[total]
+pub fn guard_raw(s: Step, down: u32, grips: u32, lean_a: u32, lean_b: u32, hand: u32, tilt: u32, rate: u32, slip: u32, roll: u32) -> Guard
+    ensures is { result ≡ specs.guard_raw s down grips lean_a lean_b hand tilt rate slip roll }
+    // anything outside the envelope ends the carry
+    ensures mon_lean_outside_calls_off { specs.monitored s ≡ true → 0 < grips → (specs.lean_max s < lean_a) ⊎ (specs.lean_max s < lean_b) → specs.ends result ≡ true }
+    ensures mon_hand_outside_calls_off { specs.monitored s ≡ true → 0 < grips → specs.hand_max s < hand → specs.ends result ≡ true }
+    ensures mon_tilt_outside_calls_off { specs.monitored s ≡ true → 0 < grips → specs.tilt_max s < tilt → specs.ends result ≡ true }
+    ensures mon_pitch_rate_outside_calls_off { specs.monitored s ≡ true → 0 < grips → specs.rate_max s < rate → specs.ends result ≡ true }
+    ensures mon_slip_outside_calls_off { specs.monitored s ≡ true → 0 < grips → specs.slip_max s < slip → specs.ends result ≡ true }
+    ensures mon_roll_outside_calls_off { s ≡ types.Carry → 0 < grips → 3200 < roll → specs.ends result ≡ true }
+    // and the answer names what broke, the first one in this order
+    ensures mon_names_the_lean { down ≡ 0 → 0 < grips → lean_a ≤ 22000 → lean_b ≤ 22000 → specs.monitored s ≡ true → (specs.lean_max s < lean_a) ⊎ (specs.lean_max s < lean_b) → result ≡ types.Outside types.LeanOut }
+    ensures mon_names_the_hand { down ≡ 0 → 0 < grips → lean_a ≤ 22000 → lean_b ≤ 22000 → specs.monitored s ≡ true → lean_a ≤ specs.lean_max s → lean_b ≤ specs.lean_max s → specs.hand_max s < hand → result ≡ types.Outside types.HandOut }
+    ensures mon_names_the_tilt { down ≡ 0 → 0 < grips → lean_a ≤ 22000 → lean_b ≤ 22000 → specs.monitored s ≡ true → lean_a ≤ specs.lean_max s → lean_b ≤ specs.lean_max s → hand ≤ specs.hand_max s → specs.tilt_max s < tilt → result ≡ types.Outside types.TiltOut }
+    ensures mon_names_the_pitch_rate { down ≡ 0 → 0 < grips → lean_a ≤ 22000 → lean_b ≤ 22000 → specs.monitored s ≡ true → lean_a ≤ specs.lean_max s → lean_b ≤ specs.lean_max s → hand ≤ specs.hand_max s → tilt ≤ specs.tilt_max s → specs.rate_max s < rate → result ≡ types.Outside types.RateOut }
+    ensures mon_names_the_slip { down ≡ 0 → 0 < grips → lean_a ≤ 22000 → lean_b ≤ 22000 → specs.monitored s ≡ true → lean_a ≤ specs.lean_max s → lean_b ≤ specs.lean_max s → hand ≤ specs.hand_max s → tilt ≤ specs.tilt_max s → rate ≤ specs.rate_max s → specs.slip_max s < slip → result ≡ types.Outside types.SlipOut }
+    ensures mon_names_the_roll { s ≡ types.Carry → down ≡ 0 → 0 < grips → lean_a ≤ 22000 → lean_b ≤ 22000 → lean_a ≤ 15000 → lean_b ≤ 15000 → hand ≤ 860 → tilt ≤ 3300 → rate ≤ 41000 → slip ≤ 1100 → 3200 < roll → result ≡ types.Outside types.RollOut }
+    // otherwise the step goes on, or the watch answers
+    ensures mon_inside_the_envelope_goes_on { down ≡ 0 → lean_a ≤ 22000 → lean_b ≤ 22000 → lean_a ≤ specs.lean_max s → lean_b ≤ specs.lean_max s → hand ≤ specs.hand_max s → tilt ≤ specs.tilt_max s → rate ≤ specs.rate_max s → slip ≤ specs.slip_max s → (s ≡ types.Carry → roll ≤ 3200) → result ≡ types.Proceed }
+    ensures mon_is_silent_without_the_grips { down ≡ 0 → grips ≡ 0 → result ≡ types.Proceed }
+    ensures mon_watches_only_lift_carry_and_lower { specs.monitored s ≡ false → result ≡ specs.of_watch (specs.watch_raw down grips lean_a lean_b) }
+    ensures mon_fallen_robot_comes_first { 0 < down → result ≡ types.Alarm types.Fell }
+    ensures mon_tipping_comes_before_the_envelope { down ≡ 0 → 0 < grips → (22000 < lean_a) ⊎ (22000 < lean_b) → result ≡ types.Alarm types.Tipped }
+{
+    match watch_raw(down, grips, lean_a, lean_b) {
+        Watch::CallOff(why) => Guard::Alarm(why),
+        Watch::AllWell => {
+            let max = envelope_of(s);
+            if !(monitored(s) && grips > 0) {
+                Guard::Proceed
+            } else if lean_a > max.lean || lean_b > max.lean {
+                Guard::Outside(Broke::LeanOut)
+            } else if hand > max.hand {
+                Guard::Outside(Broke::HandOut)
+            } else if tilt > max.tilt {
+                Guard::Outside(Broke::TiltOut)
+            } else if rate > max.rate {
+                Guard::Outside(Broke::RateOut)
+            } else if slip > max.slip {
+                Guard::Outside(Broke::SlipOut)
+            } else if watches_roll(s) && roll > MON_ROLL_CARRY {
+                Guard::Outside(Broke::RollOut)
+            } else {
+                Guard::Proceed
+            }
+        }
+    }
+}

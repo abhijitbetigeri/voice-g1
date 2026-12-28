@@ -1,0 +1,82 @@
+-- The real numbers of the library as an ordered field in which `<` is decided, by excluded middle: the one axiom used.
+from Prim.Axiom use lem
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use neg, rat, whole, 𝟘, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌≤±◌, ◌^◌
+use reals.Field.FieldLaws
+from reals.Field.FieldLaws use
+    <_prop, add-lt-add, not-lt_of_≤, not-≤_of_<, rat-add, ≤_antisymm, ≤_of_<, ≤_of_not-lt, ≤_trans
+from reals.Field.Strict use zero-lt-one
+use reals.Rational.Rat as Q
+use reals.Rational.RatFacts
+from reals_classical.Classical use <_of_not-≤, mul-⁻¹, ⁻¹-zero, ◌⁻¹
+from solver.Algebra use Field, Ring
+use solver.Linarith
+from solver.Linarith use Linear, found, linarith, over, ◌&◌
+from solver.Ordered use Ordered
+from solver.Records use field_of_dec
+from solver.Ring use atoms
+from std.Path use ap, refl, ◌∙◌, ◌≡◌
+
+-- ---- the field and its order
+abbrev pub ℝ_ring : Ring ℝ
+ℝ_ring = record {
+  semiring = record {
+    𝟘 = 𝟘;
+    𝟙 = 𝟙;
+    ◌+◌ = ◌+◌;
+    ◌*◌ = ◌*◌;
+    ◌^◌ = ◌^◌;
+    nat = whole;
+    recip = ◌⁻¹;
+    add_assoc = FieldLaws.add_assoc;
+    add_comm = FieldLaws.add_comm;
+    add-zero = FieldLaws.add-zero;
+    mul_assoc = FieldLaws.mul_assoc;
+    mul_comm = FieldLaws.mul_comm;
+    mul-one = FieldLaws.mul-one;
+    mul-zero = FieldLaws.mul-zero;
+    mul-add = FieldLaws.mul-add;
+    pow-zero = λ x. refl;
+    pow-suc = λ x n. FieldLaws.mul_comm x (x ^ n);
+    nat-zero = refl;
+    nat-suc = λ n.
+      ap rat (RatFacts.nat-suc n) ∙ rat-add Q.𝟙 (Q.nat n) ∙ FieldLaws.add_comm 𝟙 (whole n);
+  };
+  neg = neg;
+  ◌-◌ = ◌-◌;
+  add-neg = FieldLaws.add-neg;
+  sub-eq = λ x y. refl;
+}
+
+abbrev pub ℝ_F : Field ℝ
+ℝ_F =
+    field_of_dec ℝ_ring (λ x y. x * y ⁻¹) (λ x y. refl) (λ x. lem (x ≡ 𝟘) (ℝ_field.is_set x 𝟘)) mul-⁻¹
+      (⁻¹-zero ℝ)
+
+abbrev pub ℝ_O : Ordered ℝ_ring
+ℝ_O = record {
+  ◌≤◌ = ◌≤◌;
+  ◌<◌ = ◌<◌;
+  le_trans = ≤_trans;
+  le_antisymm = ≤_antisymm;
+  le_of_lt = ≤_of_<;
+  not_le_of_lt = not-≤_of_<;
+  lt_of_not_le = <_of_not-≤;
+  le_of_not_lt = ≤_of_not-lt;
+  add-le-add_right = λ x y z h.
+    ≤_of_not-lt (x + z) (y + z) λ l. not-lt_of_≤ x y h ((add-lt-add y x z).1 l);
+  mul_nonneg = FieldLaws.mul_nonneg;
+  mul_pos = FieldLaws.mul-pos;
+  zero_lt_one = zero-lt-one ℝ;
+}
+
+pub decide_lt : (x y : ℝ) → Dec (x < y)
+decide_lt x y = lem (x < y) (<_prop x y)
+
+abbrev pub L : Linear ℝ
+L = Linarith.of_field ℝ_F ℝ_O
+
+pub below-self : (x : ℝ) → 𝟘 ≤ x → x ≤± x
+below-self x h =
+    (linarith (over L & h) (reify atoms) found tt, linarith (over L) (reify atoms) found tt)

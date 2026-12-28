@@ -1,0 +1,603 @@
+//! Prints the four tables that the robots' host program loads, computed by the proved functions of `gate`, `steps` and
+//! `fleet`: 49, 102, 3463 and 1 + 3200 lines. Printing itself is not covered by any contract.
+
+#![targets("x86_64-linux")]
+
+use fleet::{Both, Doing, Happening, Order, Physics, Robot};
+use gate::{Action, Mode, Reason};
+use steps::{Broke, Grips, Guard, Now, Reading, Step, Verdict, Watch, Why};
+
+fn mode_name(x: Mode) -> &'static str {
+    match x {
+        Mode::Idle => "idle",
+        Mode::Walking => "walking",
+        Mode::Coming => "coming",
+        Mode::Falling => "falling",
+        Mode::Down => "down",
+        Mode::GettingUp => "getting_up",
+        Mode::Carrying => "carrying",
+    }
+}
+
+fn action_name(x: Action) -> &'static str {
+    match x {
+        Action::Walk => "walk",
+        Action::Stop => "stop",
+        Action::Fall => "fall",
+        Action::GetUp => "get_up",
+        Action::Carry => "carry",
+        Action::Call => "call",
+        Action::Come => "come",
+    }
+}
+
+fn reason_name(x: Reason) -> &'static str {
+    match x {
+        Reason::OnTheGround => "on_the_ground",
+        Reason::AlreadyStanding => "already_standing",
+        Reason::Busy => "busy",
+    }
+}
+
+fn step_name(x: Step) -> &'static str {
+    match x {
+        Step::Approach => "approach",
+        Step::Prepare => "ready",
+        Step::Reach => "reach",
+        Step::Seat => "seat",
+        Step::Grip => "grip",
+        Step::Lift => "lift",
+        Step::Carry => "carry",
+        Step::Lower => "lower",
+        Step::LetGo => "let_go",
+        Step::Retreat => "retreat",
+    }
+}
+
+fn why_name(x: Why) -> &'static str {
+    match x {
+        Why::Fell => "fell",
+        Why::Tipped => "tipped",
+        Why::NoLineUp => "no_line_up",
+        Why::NotSquare => "not_square",
+        Why::NoSeat => "no_seat",
+        Why::NotClear => "not_clear",
+        Why::NotLevel => "not_level",
+        Why::NotEven => "not_even",
+        Why::TooSlow => "too_slow",
+        Why::NoSetDown => "no_set_down",
+        Why::OffRack => "off_rack",
+    }
+}
+
+fn grips_name(x: Grips) -> &'static str {
+    match x {
+        Grips::Same => "same",
+        Grips::Engage => "engage",
+        Grips::Release => "release",
+    }
+}
+
+fn broke_name(x: Broke) -> &'static str {
+    match x {
+        Broke::LeanOut => "lean",
+        Broke::HandOut => "hand",
+        Broke::TiltOut => "tilt",
+        Broke::RateOut => "pitch_rate",
+        Broke::SlipOut => "slip",
+        Broke::RollOut => "roll",
+    }
+}
+
+fn robot_name(x: Robot) -> &'static str {
+    match x {
+        Robot::Alpha => "alpha",
+        Robot::Bravo => "bravo",
+    }
+}
+
+fn doing_name(x: Doing) -> &'static str {
+    match x {
+        Doing::Still => "idle",
+        Doing::Afoot(false) => "walking",
+        Doing::Afoot(true) => "walking+following",
+        Doing::Called(false) => "coming",
+        Doing::Called(true) => "coming+together",
+        Doing::Tumbling => "falling",
+        Doing::Floored => "down",
+        Doing::Rising(false) => "getting_up",
+        Doing::Rising(true) => "getting_up+then_walk",
+        Doing::Hauling => "carrying",
+    }
+}
+
+fn order_name(x: Order) -> &'static str {
+    match x {
+        Order::SayWalk => "walk",
+        Order::SayStop => "stop",
+        Order::SayFall => "fall",
+        Order::SayGetUp(false) => "get_up",
+        Order::SayGetUp(true) => "get_up+then_walk",
+        Order::SayCall(false) => "call",
+        Order::SayCall(true) => "call+together",
+    }
+}
+
+fn physics_name(x: Physics) -> &'static str {
+    match x {
+        Physics::Landed => "landed",
+        Physics::Steadied => "steadied",
+        Physics::Stood => "stood",
+        Physics::WalkEnded => "walk_ended",
+        Physics::Arrived => "arrived",
+        Physics::GaveUp => "gave_up",
+        Physics::Toppled => "toppled",
+        Physics::FollowCheck => "follow_check",
+    }
+}
+
+fn bit(b: bool) -> u8 {
+    if b { 1 } else { 0 }
+}
+
+fn yes_no(b: bool) -> &'static str {
+    if b { "yes" } else { "no" }
+}
+
+#[unconfined]
+fn say_verdict(v: Verdict) {
+    match v {
+        Verdict::Go(to, grips) => println!("go {} {}", step_name(to), grips_name(grips)),
+        Verdict::Finish => println!("finish"),
+        Verdict::Abort(why) => println!("abort {}", why_name(why)),
+    }
+}
+
+#[unconfined]
+fn say_watch(w: Watch) {
+    match w {
+        Watch::AllWell => println!("clear"),
+        Watch::CallOff(why) => println!("abort {}", why_name(why)),
+    }
+}
+
+#[unconfined]
+fn say_guard(g: Guard) {
+    match g {
+        Guard::Proceed => println!("clear"),
+        Guard::Alarm(why) => println!("abort {}", why_name(why)),
+        Guard::Outside(broke) => println!("outside {}", broke_name(broke)),
+    }
+}
+
+// 49 rows: every mode and action
+#[unconfined]
+fn gate_table() {
+    for mode in [Mode::Idle, Mode::Walking, Mode::Coming, Mode::Falling, Mode::Down, Mode::GettingUp, Mode::Carrying] {
+        for action in [Action::Walk, Action::Stop, Action::Fall, Action::GetUp, Action::Carry, Action::Call, Action::Come] {
+            match gate::decide(mode, action) {
+            gate::Verdict::Allowed(next) => println!("{} {} -> allowed {}", mode_name(mode), action_name(action), mode_name(next)),
+            gate::Verdict::Refused(why) => println!("{} {} -> refused {}", mode_name(mode), action_name(action), reason_name(why)),
+        }
+        }
+    }
+}
+
+// 102 rows: every step and combination of its facts
+#[unconfined]
+fn step_table() {
+    for fallen in [false, true] {
+        for held in [false, true] {
+            for tipping in [false, true] {
+                print!("watch fallen={} held={} tipping={} -> ", bit(fallen), bit(held), bit(tipping));
+                say_watch(steps::watch(fallen, held, tipping));
+            }
+        }
+    }
+    for lined_up in [false, true] {
+        for late in [false, true] {
+            print!("approach lined_up={} late={} -> ", bit(lined_up), bit(late));
+            say_verdict(steps::decide(Now::AtApproach { lined_up, late }));
+        }
+    }
+    for turned in [false, true] {
+        for hands_low in [false, true] {
+            for late in [false, true] {
+                print!("ready turned={} hands_low={} late={} -> ", bit(turned), bit(hands_low), bit(late));
+                say_verdict(steps::decide(Now::AtReady { turned, hands_low, late }));
+            }
+        }
+    }
+    for in_place in [false, true] {
+        for late in [false, true] {
+            for off_line in [false, true] {
+                print!("reach in_place={} late={} off_line={} -> ", bit(in_place), bit(late), bit(off_line));
+                say_verdict(steps::decide(Now::AtReach { in_place, late, off_line }));
+            }
+        }
+    }
+    for seated in [false, true] {
+        for late in [false, true] {
+            for hands_off in [false, true] {
+                print!("seat seated={} late={} hands_off={} -> ", bit(seated), bit(late), bit(hands_off));
+                say_verdict(steps::decide(Now::AtSeat { seated, late, hands_off }));
+            }
+        }
+    }
+    for closed in [false, true] {
+        print!("grip closed={} -> ", bit(closed));
+        say_verdict(steps::decide(Now::AtGrip { closed }));
+    }
+    for clear in [false, true] {
+        for level in [false, true] {
+            for even in [false, true] {
+                for steady in [false, true] {
+                    for late in [false, true] {
+                        print!("lift clear={} level={} even={} steady={} late={} -> ", bit(clear), bit(level), bit(even), bit(steady), bit(late));
+                        say_verdict(steps::decide(Now::AtLift { clear, level, even, steady, late }));
+                    }
+                }
+            }
+        }
+    }
+    for at_rack in [false, true] {
+        for late in [false, true] {
+            print!("carry at_rack={} late={} -> ", bit(at_rack), bit(late));
+            say_verdict(steps::decide(Now::AtCarry { at_rack, late }));
+        }
+    }
+    for down in [false, true] {
+        for unloaded in [false, true] {
+            for settled in [false, true] {
+                for late in [false, true] {
+                    print!("lower down={} unloaded={} settled={} late={} -> ", bit(down), bit(unloaded), bit(settled), bit(late));
+                    say_verdict(steps::decide(Now::AtLower { down, unloaded, settled, late }));
+                }
+            }
+        }
+    }
+    for opened in [false, true] {
+        for away in [false, true] {
+            print!("let_go opened={} away={} -> ", bit(opened), bit(away));
+            say_verdict(steps::decide(Now::AtLetGo { opened, away }));
+        }
+    }
+    for back in [false, true] {
+        for late in [false, true] {
+            for on_rack in [false, true] {
+                print!("retreat back={} late={} on_rack={} -> ", bit(back), bit(late), bit(on_rack));
+                say_verdict(steps::decide(Now::AtRetreat { back, late, on_rack }));
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_watch() {
+    for lean_b in [0u32, steps::TIP_LEAN.wrapping_add(1)] {
+        for lean_a in [0u32, steps::TIP_LEAN.wrapping_add(1)] {
+            for grips in [0u32, 1] {
+                for down in [0u32, 1] {
+                    print!("raw watch down={} grips={} lean_a={} lean_b={} -> ", down, grips, lean_a, lean_b);
+                    say_watch(steps::watch_raw(down, grips, lean_a, lean_b));
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_approach() {
+    for ticks in [0u32, steps::APPROACH_LATE] {
+        for yaw_b in [0u32, steps::APPROACH_YAW] {
+            for side_b in [0u32, steps::APPROACH_SIDE] {
+                for fore_b in [0u32, steps::APPROACH_FORE] {
+                    for yaw_a in [0u32, steps::APPROACH_YAW] {
+                        for side_a in [0u32, steps::APPROACH_SIDE] {
+                            for fore_a in [0u32, steps::APPROACH_FORE] {
+                                print!("raw approach fore_a={} side_a={} yaw_a={} fore_b={} side_b={} yaw_b={} ticks={} -> ", fore_a, side_a, yaw_a, fore_b, side_b, yaw_b, ticks);
+                                say_verdict(steps::decide_raw(Reading::InApproach { fore_a, side_a, yaw_a, fore_b, side_b, yaw_b, ticks }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_ready() {
+    for ticks in [0u32, steps::READY_TURNED, steps::READY_LATE] {
+        for hands in [0u32, steps::READY_HANDS] {
+            print!("raw ready hands={} ticks={} -> ", hands, ticks);
+            say_verdict(steps::decide_raw(Reading::InReady { hands, ticks }));
+        }
+    }
+}
+
+#[unconfined]
+fn raw_reach() {
+    for ticks in [0u32, steps::REACH_LATE] {
+        for off_b in [0u32, steps::REACH_OFF.wrapping_add(1)] {
+            for yaw_b in [0u32, steps::REACH_YAW] {
+                for side_b in [0u32, steps::REACH_SIDE] {
+                    for fore_b in [0u32, steps::REACH_FORE] {
+                        for off_a in [0u32, steps::REACH_OFF.wrapping_add(1)] {
+                            for yaw_a in [0u32, steps::REACH_YAW] {
+                                for side_a in [0u32, steps::REACH_SIDE] {
+                                    for fore_a in [0u32, steps::REACH_FORE] {
+                                        print!("raw reach fore_a={} side_a={} yaw_a={} off_a={} fore_b={} side_b={} yaw_b={} off_b={} ticks={} -> ", fore_a, side_a, yaw_a, off_a, fore_b, side_b, yaw_b, off_b, ticks);
+                                        say_verdict(steps::decide_raw(Reading::InReach { fore_a, side_a, yaw_a, off_a, fore_b, side_b, yaw_b, off_b, ticks }));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_seat() {
+    for ticks in [0u32, steps::SEAT_MIN, steps::SEAT_LATE] {
+        for yaw_b in [0u32, steps::SEAT_SQUARE] {
+            for side_b in [0u32, steps::SEAT_SIDE] {
+                for yaw_a in [0u32, steps::SEAT_SQUARE] {
+                    for side_a in [0u32, steps::SEAT_SIDE] {
+                        for far in [0u32, steps::SEAT_FAR.wrapping_add(1)] {
+                            for hands in [0u32, steps::SEAT_HANDS] {
+                                print!("raw seat hands={} far={} side_a={} yaw_a={} side_b={} yaw_b={} ticks={} -> ", hands, far, side_a, yaw_a, side_b, yaw_b, ticks);
+                                say_verdict(steps::decide_raw(Reading::InSeat { hands, far, side_a, yaw_a, side_b, yaw_b, ticks }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_grip() {
+    for ticks in [0u32, steps::GRIP_CLOSED] {
+        print!("raw grip ticks={} -> ", ticks);
+        say_verdict(steps::decide_raw(Reading::InGrip { ticks }));
+    }
+}
+
+#[unconfined]
+fn raw_lift_check() {
+    for share_b in [0u32, steps::LIFT_SHARE] {
+        for share_a in [0u32, steps::LIFT_SHARE] {
+            for roll in [0u32, steps::LIFT_ROLL] {
+                for tilt in [0u32, steps::LIFT_TILT] {
+                    for clear in [0u32, steps::LIFT_CLEAR.wrapping_add(1)] {
+                        print!("raw lift_check clear={} tilt={} roll={} share_a={} share_b={} -> ", clear, tilt, roll, share_a, share_b);
+                        println!("{}", yes_no(steps::lift_check(clear, tilt, roll, share_a, share_b)));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_lift() {
+    for ticks in [0u32, steps::LIFT_LATE] {
+        for hold in [0u32, steps::LIFT_HOLD] {
+            for share_b in [0u32, steps::LIFT_SHARE] {
+                for share_a in [0u32, steps::LIFT_SHARE] {
+                    for roll in [0u32, steps::LIFT_ROLL] {
+                        for tilt in [0u32, steps::LIFT_TILT] {
+                            for clear in [0u32, steps::LIFT_CLEAR.wrapping_add(1)] {
+                                print!("raw lift clear={} tilt={} roll={} share_a={} share_b={} hold={} ticks={} -> ", clear, tilt, roll, share_a, share_b, hold, ticks);
+                                say_verdict(steps::decide_raw(Reading::InLift { clear, tilt, roll, share_a, share_b, hold, ticks }));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_carry() {
+    for ticks in [0u32, steps::CARRY_MIN, steps::CARRY_LATE] {
+        for bar in [0u32, steps::CARRY_BAR] {
+            for left in [0u32, steps::CARRY_LEFT.wrapping_add(1)] {
+                print!("raw carry left={} bar={} ticks={} -> ", left, bar, ticks);
+                say_verdict(steps::decide_raw(Reading::InCarry { left, bar, ticks }));
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_lower_check() {
+    for roll in [0u32, steps::LOWER_ROLL] {
+        for bar in [0u32, steps::LOWER_BAR] {
+            for load in [0u32, steps::LOWER_LOAD] {
+                for up in [0u32, steps::LOWER_UP] {
+                    print!("raw lower_check up={} load={} bar={} roll={} -> ", up, load, bar, roll);
+                    println!("{}", yes_no(steps::lower_check(up, load, bar, roll)));
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_lower() {
+    for ticks in [0u32, steps::LOWER_LATE] {
+        for rest in [0u32, steps::LOWER_REST] {
+            for roll in [0u32, steps::LOWER_ROLL] {
+                for bar in [0u32, steps::LOWER_BAR] {
+                    for load in [0u32, steps::LOWER_LOAD] {
+                        for up in [0u32, steps::LOWER_UP] {
+                            print!("raw lower up={} load={} bar={} roll={} rest={} ticks={} -> ", up, load, bar, roll, rest, ticks);
+                            say_verdict(steps::decide_raw(Reading::InLower { up, load, bar, roll, rest, ticks }));
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_let_go() {
+    for ticks in [0u32, steps::LETGO_OPENED, steps::LETGO_AWAY] {
+        print!("raw let_go ticks={} -> ", ticks);
+        say_verdict(steps::decide_raw(Reading::InLetGo { ticks }));
+    }
+}
+
+#[unconfined]
+fn raw_retreat() {
+    for ticks in [0u32, steps::RETREAT_MIN, steps::RETREAT_LATE] {
+        for bar in [0u32, steps::RETREAT_BAR] {
+            for over in [0u32, 1] {
+                for ahead_b in [0u32, steps::RETREAT_AHEAD] {
+                    for ahead_a in [0u32, steps::RETREAT_AHEAD] {
+                        print!("raw retreat ahead_a={} ahead_b={} over={} bar={} ticks={} -> ", ahead_a, ahead_b, over, bar, ticks);
+                        say_verdict(steps::decide_raw(Reading::InRetreat { ahead_a, ahead_b, over, bar, ticks }));
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_guard_lift() {
+    let max = steps::envelope_of(Step::Lift);
+    for roll in [0u32, ] {
+        for slip in [0u32, max.slip.wrapping_add(1)] {
+            for rate in [0u32, max.rate.wrapping_add(1)] {
+                for tilt in [0u32, max.tilt.wrapping_add(1)] {
+                    for hand in [0u32, max.hand.wrapping_add(1)] {
+                        for lean_b in [0u32, max.lean.wrapping_add(1), steps::TIP_LEAN.wrapping_add(1)] {
+                            for lean_a in [0u32, max.lean.wrapping_add(1), steps::TIP_LEAN.wrapping_add(1)] {
+                                for grips in [0u32, 1] {
+                                    for down in [0u32, 1] {
+                                        print!("raw guard_lift down={} grips={} lean_a={} lean_b={} hand={} tilt={} rate={} slip={} roll={} -> ", down, grips, lean_a, lean_b, hand, tilt, rate, slip, roll);
+                                        say_guard(steps::guard_raw(Step::Lift, down, grips, lean_a, lean_b, hand, tilt, rate, slip, roll));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_guard_carry() {
+    let max = steps::envelope_of(Step::Carry);
+    for roll in [0u32, steps::MON_ROLL_CARRY.wrapping_add(1)] {
+        for slip in [0u32, max.slip.wrapping_add(1)] {
+            for rate in [0u32, max.rate.wrapping_add(1)] {
+                for tilt in [0u32, max.tilt.wrapping_add(1)] {
+                    for hand in [0u32, max.hand.wrapping_add(1)] {
+                        for lean_b in [0u32, max.lean.wrapping_add(1), steps::TIP_LEAN.wrapping_add(1)] {
+                            for lean_a in [0u32, max.lean.wrapping_add(1), steps::TIP_LEAN.wrapping_add(1)] {
+                                for grips in [0u32, 1] {
+                                    for down in [0u32, 1] {
+                                        print!("raw guard_carry down={} grips={} lean_a={} lean_b={} hand={} tilt={} rate={} slip={} roll={} -> ", down, grips, lean_a, lean_b, hand, tilt, rate, slip, roll);
+                                        say_guard(steps::guard_raw(Step::Carry, down, grips, lean_a, lean_b, hand, tilt, rate, slip, roll));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[unconfined]
+fn raw_guard_lower() {
+    let max = steps::envelope_of(Step::Lower);
+    for roll in [0u32, ] {
+        for slip in [0u32, max.slip.wrapping_add(1)] {
+            for rate in [0u32, max.rate.wrapping_add(1)] {
+                for tilt in [0u32, max.tilt.wrapping_add(1)] {
+                    for hand in [0u32, max.hand.wrapping_add(1)] {
+                        for lean_b in [0u32, max.lean.wrapping_add(1), steps::TIP_LEAN.wrapping_add(1)] {
+                            for lean_a in [0u32, max.lean.wrapping_add(1), steps::TIP_LEAN.wrapping_add(1)] {
+                                for grips in [0u32, 1] {
+                                    for down in [0u32, 1] {
+                                        print!("raw guard_lower down={} grips={} lean_a={} lean_b={} hand={} tilt={} rate={} slip={} roll={} -> ", down, grips, lean_a, lean_b, hand, tilt, rate, slip, roll);
+                                        say_guard(steps::guard_raw(Step::Lower, down, grips, lean_a, lean_b, hand, tilt, rate, slip, roll));
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+// 3463 rows: every side of every threshold
+#[unconfined]
+fn raw_table() {
+    raw_watch();
+    raw_approach();
+    raw_ready();
+    raw_reach();
+    raw_seat();
+    raw_grip();
+    raw_lift_check();
+    raw_lift();
+    raw_carry();
+    raw_lower_check();
+    raw_lower();
+    raw_let_go();
+    raw_retreat();
+    raw_guard_lift();
+    raw_guard_carry();
+    raw_guard_lower();
+}
+
+// the start, then 3200 rows: 100 states by 32 happenings
+#[unconfined]
+fn fleet_table() {
+    let first = fleet::start();
+    println!("start {} {}", doing_name(first.alpha), doing_name(first.bravo));
+    for alpha in [Doing::Still, Doing::Afoot(false), Doing::Afoot(true), Doing::Called(false), Doing::Called(true), Doing::Tumbling, Doing::Floored, Doing::Rising(false), Doing::Rising(true), Doing::Hauling] {
+        for bravo in [Doing::Still, Doing::Afoot(false), Doing::Afoot(true), Doing::Called(false), Doing::Called(true), Doing::Tumbling, Doing::Floored, Doing::Rising(false), Doing::Rising(true), Doing::Hauling] {
+            let s = Both { alpha, bravo };
+            for who in [Robot::Alpha, Robot::Bravo] {
+                for order in [Order::SayWalk, Order::SayStop, Order::SayFall, Order::SayGetUp(false), Order::SayGetUp(true), Order::SayCall(false), Order::SayCall(true)] {
+                    let to = fleet::step(s, Happening::Said(who, order));
+                    println!("{} {} | {} {} -> {} {}", doing_name(alpha), doing_name(bravo), robot_name(who), order_name(order), doing_name(to.alpha), doing_name(to.bravo));
+                }
+                for what in [Physics::Landed, Physics::Steadied, Physics::Stood, Physics::WalkEnded, Physics::Arrived, Physics::GaveUp, Physics::Toppled, Physics::FollowCheck] {
+                    let to = fleet::step(s, Happening::Felt(who, what));
+                    println!("{} {} | {} {} -> {} {}", doing_name(alpha), doing_name(bravo), robot_name(who), physics_name(what), doing_name(to.alpha), doing_name(to.bravo));
+                }
+            }
+            let to = fleet::step(s, Happening::CarryAsked);
+            println!("{} {} | carry -> {} {}", doing_name(alpha), doing_name(bravo), doing_name(to.alpha), doing_name(to.bravo));
+            let to = fleet::step(s, Happening::CarryOver);
+            println!("{} {} | carry_over -> {} {}", doing_name(alpha), doing_name(bravo), doing_name(to.alpha), doing_name(to.bravo));
+        }
+    }
+}
+
+#[unconfined]
+fn main() {
+    gate_table();
+    step_table();
+    raw_table();
+    fleet_table();
+}

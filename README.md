@@ -322,6 +322,14 @@ The limits:
 FLAVOR=cpu-upgrade TIMEOUT=30m cloud/job.sh cloud/lean_check.sh lean tools sim/carry_math.py sim/carry.py sim/g1sim.py sim/world.py
 ```
 
+## The same proofs in Rattle
+
+`rattle/` holds the 172 laws and the 93 geometry theorems ported to Rattle and its proof language AnTT, all proved, and the decision tables it prints are byte for byte Bend's. The simulator still loads the tables that Bend prints. [`rattle/README.md`](rattle/README.md) has the commands, what is not shown, and a comparison of Bend, Lean and Rattle on the same mistakes.
+
+```sh
+FLAVOR=cpu-upgrade TIMEOUT=20m cloud/job.sh cloud/rattle_check.sh rattle LAWS.bend gate carry sim/carry_math.py lean/CarryProofs
+```
+
 ## Tests
 
 | Test | What it checks |

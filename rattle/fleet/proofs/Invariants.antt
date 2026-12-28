@@ -1,0 +1,10 @@
+from RattleGenerated.Prelude use ThisTarget
+mod invariants ⦃this_target : ThisTarget⦄ where
+
+from RattleGenerated.Prelude use ◌≡◌
+from Rattle.fleet.crate.given use run-given
+from Rattle.fleet.specs use run as run_of
+
+-- Running what is left from here gives what running everything from the start gives.
+abbrev pub run {𝓁} : run-given {𝓁, _}
+run = record { loop-h = λ now. run_of now.h-iterator now.state ≡ run_of now.happenings.now now.s }

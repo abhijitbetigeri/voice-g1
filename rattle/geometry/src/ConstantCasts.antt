@@ -1,0 +1,164 @@
+-- Written by gen_casts.py. Each constant, as a fraction the code computes with, is the real number the theorems are about.
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use rat
+from std.Path use ◌≡◌
+from geometry.FractionField use frac-cast, ℚ_F
+from geometry.RealField use ℝ_F
+use geometry.Constants
+
+pub BEAM_HX_cast : rat {R = ℝ} (Constants.BEAM_HX ℚ_F) ≡ Constants.BEAM_HX ℝ_F
+BEAM_HX_cast = frac-cast 3 100
+
+pub BEAM_HY_cast : rat {R = ℝ} (Constants.BEAM_HY ℚ_F) ≡ Constants.BEAM_HY ℝ_F
+BEAM_HY_cast = frac-cast 13 10
+
+pub BEAM_HZ_cast : rat {R = ℝ} (Constants.BEAM_HZ ℚ_F) ≡ Constants.BEAM_HZ ℝ_F
+BEAM_HZ_cast = frac-cast 3 100
+
+pub BEAM_MASS_cast : rat {R = ℝ} (Constants.BEAM_MASS ℚ_F) ≡ Constants.BEAM_MASS ℝ_F
+BEAM_MASS_cast = frac-cast 6 1
+
+pub RACK_TOP_cast : rat {R = ℝ} (Constants.RACK_TOP ℚ_F) ≡ Constants.RACK_TOP ℝ_F
+RACK_TOP_cast = frac-cast 83 100
+
+pub GRIP_K_Z_cast : rat {R = ℝ} (Constants.GRIP_K_Z ℚ_F) ≡ Constants.GRIP_K_Z ℝ_F
+GRIP_K_Z_cast = frac-cast 2500 1
+
+pub GRAVITY_cast : rat {R = ℝ} (Constants.GRAVITY ℚ_F) ≡ Constants.GRAVITY ℝ_F
+GRAVITY_cast = frac-cast 981 100
+
+pub TICK_cast : rat {R = ℝ} (Constants.TICK ℚ_F) ≡ Constants.TICK ℝ_F
+TICK_cast = frac-cast 1 50
+
+pub SPACING_cast : rat {R = ℝ} (Constants.SPACING ℚ_F) ≡ Constants.SPACING ℝ_F
+SPACING_cast = frac-cast 1 2
+
+pub SEAT_SIDE_cast : rat {R = ℝ} (Constants.SEAT_SIDE ℚ_F) ≡ Constants.SEAT_SIDE ℝ_F
+SEAT_SIDE_cast = frac-cast 3 250
+
+pub OFF_LINE_cast : rat {R = ℝ} (Constants.OFF_LINE ℚ_F) ≡ Constants.OFF_LINE ℝ_F
+OFF_LINE_cast = frac-cast 1 20
+
+pub LOWER_BAR_cast : rat {R = ℝ} (Constants.LOWER_BAR ℚ_F) ≡ Constants.LOWER_BAR ℝ_F
+LOWER_BAR_cast = frac-cast 3 100
+
+pub LOWER_ROLL_DEG_cast : rat {R = ℝ} (Constants.LOWER_ROLL_DEG ℚ_F) ≡ Constants.LOWER_ROLL_DEG ℝ_F
+LOWER_ROLL_DEG_cast = frac-cast 2 1
+
+pub ENV_TILT_CARRY_cast : rat {R = ℝ} (Constants.ENV_TILT_CARRY ℚ_F) ≡ Constants.ENV_TILT_CARRY ℝ_F
+ENV_TILT_CARRY_cast = frac-cast 3300 1
+
+pub ENV_ROLL_CARRY_cast : rat {R = ℝ} (Constants.ENV_ROLL_CARRY ℚ_F) ≡ Constants.ENV_ROLL_CARRY ℝ_F
+ENV_ROLL_CARRY_cast = frac-cast 3200 1
+
+pub MEASURED_ACC_WALK_cast : rat {R = ℝ} (Constants.MEASURED_ACC_WALK ℚ_F) ≡ Constants.MEASURED_ACC_WALK ℝ_F
+MEASURED_ACC_WALK_cast = frac-cast 6071 1
+
+pub MEASURED_MID_CARRY_cast : rat {R = ℝ} (Constants.MEASURED_MID_CARRY ℚ_F) ≡ Constants.MEASURED_MID_CARRY ℝ_F
+MEASURED_MID_CARRY_cast = frac-cast 441 1
+
+pub LIFT_CLEAR_cast : rat {R = ℝ} (Constants.LIFT_CLEAR ℚ_F) ≡ Constants.LIFT_CLEAR ℝ_F
+LIFT_CLEAR_cast = frac-cast 1 20
+
+pub CLEAR_SLACK_cast : rat {R = ℝ} (Constants.CLEAR_SLACK ℚ_F) ≡ Constants.CLEAR_SLACK ℝ_F
+CLEAR_SLACK_cast = frac-cast 3 250
+
+pub BALANCED_cast : rat {R = ℝ} (Constants.BALANCED ℚ_F) ≡ Constants.BALANCED ℝ_F
+BALANCED_cast = frac-cast 2 25
+
+pub HOLD_S_cast : rat {R = ℝ} (Constants.HOLD_S ℚ_F) ≡ Constants.HOLD_S ℝ_F
+HOLD_S_cast = frac-cast 3 5
+
+pub MIN_LOAD_cast : rat {R = ℝ} (Constants.MIN_LOAD ℚ_F) ≡ Constants.MIN_LOAD ℝ_F
+MIN_LOAD_cast = frac-cast 1 1
+
+pub BALANCE_GAIN_cast : rat {R = ℝ} (Constants.BALANCE_GAIN ℚ_F) ≡ Constants.BALANCE_GAIN ℝ_F
+BALANCE_GAIN_cast = frac-cast 3 20
+
+pub TRIM_MAX_cast : rat {R = ℝ} (Constants.TRIM_MAX ℚ_F) ≡ Constants.TRIM_MAX ℝ_F
+TRIM_MAX_cast = frac-cast 3 200
+
+pub SHARE_DEAD_cast : rat {R = ℝ} (Constants.SHARE_DEAD ℚ_F) ≡ Constants.SHARE_DEAD ℝ_F
+SHARE_DEAD_cast = frac-cast 1 100
+
+pub LEAK_OUT_cast : rat {R = ℝ} (Constants.LEAK_OUT ℚ_F) ≡ Constants.LEAK_OUT ℝ_F
+LEAK_OUT_cast = frac-cast 97 100
+
+pub LEAK_DEAD_cast : rat {R = ℝ} (Constants.LEAK_DEAD ℚ_F) ≡ Constants.LEAK_DEAD ℝ_F
+LEAK_DEAD_cast = frac-cast 199 200
+
+pub INTEGRATE_STEP_cast : rat {R = ℝ} (Constants.INTEGRATE_STEP ℚ_F) ≡ Constants.INTEGRATE_STEP ℝ_F
+INTEGRATE_STEP_cast = frac-cast 1 50
+
+pub X_BAND_cast : rat {R = ℝ} (Constants.X_BAND ℚ_F) ≡ Constants.X_BAND ℝ_F
+X_BAND_cast = frac-cast 2 25
+
+pub X_DEAD_cast : rat {R = ℝ} (Constants.X_DEAD ℚ_F) ≡ Constants.X_DEAD ℝ_F
+X_DEAD_cast = frac-cast 3 200
+
+pub IX_LIMIT_cast : rat {R = ℝ} (Constants.IX_LIMIT ℚ_F) ≡ Constants.IX_LIMIT ℝ_F
+IX_LIMIT_cast = frac-cast 3 10
+
+pub Y_BAND_cast : rat {R = ℝ} (Constants.Y_BAND ℚ_F) ≡ Constants.Y_BAND ℝ_F
+Y_BAND_cast = frac-cast 3 50
+
+pub Y_DEAD_cast : rat {R = ℝ} (Constants.Y_DEAD ℚ_F) ≡ Constants.Y_DEAD ℝ_F
+Y_DEAD_cast = frac-cast 3 500
+
+pub IY_LIMIT_cast : rat {R = ℝ} (Constants.IY_LIMIT ℚ_F) ≡ Constants.IY_LIMIT ℝ_F
+IY_LIMIT_cast = frac-cast 2 25
+
+pub W_BAND_cast : rat {R = ℝ} (Constants.W_BAND ℚ_F) ≡ Constants.W_BAND ℝ_F
+W_BAND_cast = frac-cast 7 20
+
+pub W_DEAD_cast : rat {R = ℝ} (Constants.W_DEAD ℚ_F) ≡ Constants.W_DEAD ℝ_F
+W_DEAD_cast = frac-cast 1 50
+
+pub IW_LIMIT_cast : rat {R = ℝ} (Constants.IW_LIMIT ℚ_F) ≡ Constants.IW_LIMIT ℝ_F
+IW_LIMIT_cast = frac-cast 1 5
+
+pub KP_X_cast : rat {R = ℝ} (Constants.KP_X ℚ_F) ≡ Constants.KP_X ℝ_F
+KP_X_cast = frac-cast 3 2
+
+pub KI_X_cast : rat {R = ℝ} (Constants.KI_X ℚ_F) ≡ Constants.KI_X ℝ_F
+KI_X_cast = frac-cast 6 5
+
+pub KP_Y_cast : rat {R = ℝ} (Constants.KP_Y ℚ_F) ≡ Constants.KP_Y ℝ_F
+KP_Y_cast = frac-cast 3 2
+
+pub KI_Y_cast : rat {R = ℝ} (Constants.KI_Y ℚ_F) ≡ Constants.KI_Y ℝ_F
+KI_Y_cast = frac-cast 1 1
+
+pub KP_W_cast : rat {R = ℝ} (Constants.KP_W ℚ_F) ≡ Constants.KP_W ℝ_F
+KP_W_cast = frac-cast 3 2
+
+pub KI_W_cast : rat {R = ℝ} (Constants.KI_W ℚ_F) ≡ Constants.KI_W ℝ_F
+KI_W_cast = frac-cast 3 1
+
+pub V_BACK_cast : rat {R = ℝ} (Constants.V_BACK ℚ_F) ≡ Constants.V_BACK ℝ_F
+V_BACK_cast = frac-cast 3 10
+
+pub VMAX_cast : rat {R = ℝ} (Constants.VMAX ℚ_F) ≡ Constants.VMAX ℝ_F
+VMAX_cast = frac-cast 3 10
+
+pub SIDE_MAX_cast : rat {R = ℝ} (Constants.SIDE_MAX ℚ_F) ≡ Constants.SIDE_MAX ℝ_F
+SIDE_MAX_cast = frac-cast 1 5
+
+pub TURN_MAX_cast : rat {R = ℝ} (Constants.TURN_MAX ℚ_F) ≡ Constants.TURN_MAX ℝ_F
+TURN_MAX_cast = frac-cast 3 5
+
+pub VMAX_CARRY_cast : rat {R = ℝ} (Constants.VMAX_CARRY ℚ_F) ≡ Constants.VMAX_CARRY ℝ_F
+VMAX_CARRY_cast = frac-cast 9 20
+
+pub LEVEL_cast : rat {R = ℝ} (Constants.LEVEL ℚ_F) ≡ Constants.LEVEL ℝ_F
+LEVEL_cast = frac-cast 3772926801081835 144115188075855872
+
+pub LEVEL_DEG_cast : rat {R = ℝ} (Constants.LEVEL_DEG ℚ_F) ≡ Constants.LEVEL_DEG ℝ_F
+LEVEL_DEG_cast = frac-cast 3 2
+
+pub ROLL_cast : rat {R = ℝ} (Constants.ROLL ℚ_F) ≡ Constants.ROLL ℝ_F
+ROLL_cast = frac-cast 5030569068109113 144115188075855872
+
+pub ROLL_DEG_cast : rat {R = ℝ} (Constants.ROLL_DEG ℚ_F) ≡ Constants.ROLL_DEG ℝ_F
+ROLL_DEG_cast = frac-cast 2 1

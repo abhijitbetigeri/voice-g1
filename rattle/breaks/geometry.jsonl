@@ -1,0 +1,36 @@
+{"change": "CLEAR_SLACK: nat 3 / nat 250 -> nat 15 / nat 1000", "verdict": "rejected", "theorems": ["CLEAR_SLACK_cast", "CLEAR_THRESHOLD_eq", "check_margin", "clearance_guarantee_project", "gate_margin", "lift_check_lowest_corner", "lift_gate_bar_clear", "lift_gate_ends_clear"], "code": 1, "tail": ""}
+{"change": "LEVEL: nat 3772926801081835 / nat 144115188075855872 -> nat 3 / nat 100", "verdict": "rejected", "theorems": ["LEVEL_cast", "LEVEL_lt", "LEVEL_near_degrees", "check_margin", "clearance_guarantee_project", "gate_margin", "lift_check_lowest_corner", "lift_gate_bar_clear", "lift_gate_ends_clear"], "code": 1, "tail": ""}
+{"change": "ROLL: nat 5030569068109113 / nat 144115188075855872 -> nat 7 / nat 100", "verdict": "rejected", "theorems": ["ROLL_bounds", "ROLL_cast", "ROLL_near_degrees", "check_margin", "clearance_guarantee_project", "lift_check_lowest_corner"], "code": 1, "tail": ""}
+{"change": "BEAM_HY: nat 13 / nat 10 -> nat 14 / nat 10", "verdict": "rejected", "theorems": ["BEAM_HY_cast", "check_margin", "clearance_carry_envelope", "clearance_guarantee_project", "gate_margin", "lift_check_lowest_corner", "lift_gate_bar_clear", "lift_gate_ends_clear"], "code": 1, "tail": ""}
+{"change": "BEAM_HX: nat 3 / nat 100 -> nat 7 / nat 100", "verdict": "rejected", "theorems": ["BEAM_HX_cast", "check_margin", "clearance_carry_envelope", "clearance_guarantee_project", "lift_check_lowest_corner"], "code": 1, "tail": ""}
+{"change": "HOLD_S: nat 3 / nat 5 -> nat 1 / nat 2", "verdict": "rejected", "theorems": ["HOLD_S_cast", "gate_held_30_ticks"], "code": 1, "tail": ""}
+{"change": "TICK: nat 1 / nat 50 -> nat 1 / nat 25", "verdict": "rejected", "theorems": ["TICK_cast", "gate_held_30_ticks"], "code": 1, "tail": ""}
+{"change": "BALANCED: nat 2 / nat 25 -> nat 1 / nat 10", "verdict": "rejected", "theorems": ["BALANCED_cast", "lift_gate_loads", "opposite_trims_exceed_gate_band"], "code": 1, "tail": ""}
+{"change": "BEAM_MASS: nat 6 / nat 1 -> nat 7 / nat 1", "verdict": "rejected", "theorems": ["BEAM_MASS_cast", "HALF_WEIGHT_eq", "WEIGHT_eq", "equal_split_29_43_N", "force_sum_walk_measured", "geometry_split_12_mm", "geometry_split_50_mm", "hands_sum_to_58_86_N", "lift_gate_loads", "trim_split_guarantee_project"], "code": 1, "tail": ""}
+{"change": "TRIM_MAX: nat 3 / nat 200 -> nat 1 / nat 50", "verdict": "rejected", "theorems": ["TRIM_MAX_cast", "hand_force_change_37_5_N", "trim_shift_37_5_N", "trim_split_guarantee_project"], "code": 1, "tail": ""}
+{"change": "SEAT_SIDE: nat 3 / nat 250 -> nat 13 / nat 1000", "verdict": "rejected", "theorems": ["SEAT_SIDE_cast", "geometry_split_12_mm"], "code": 1, "tail": ""}
+{"change": "OFF_LINE: nat 1 / nat 20 -> nat 6 / nat 100", "verdict": "rejected", "theorems": ["OFF_LINE_cast", "geometry_split_50_mm"], "code": 1, "tail": ""}
+{"change": "IX_LIMIT: nat 3 / nat 10 -> nat 2 / nat 5", "verdict": "rejected", "theorems": ["IX_LIMIT_cast", "forward_integral_after_1_s_outside", "forward_integral_term"], "code": 1, "tail": ""}
+{"change": "IY_LIMIT: nat 2 / nat 25 -> nat 1 / nat 10", "verdict": "rejected", "theorems": ["IY_LIMIT_cast", "lateral_integral_term"], "code": 1, "tail": ""}
+{"change": "IW_LIMIT: nat 1 / nat 5 -> nat 3 / nat 10", "verdict": "rejected", "theorems": ["IW_LIMIT_cast", "yaw_integral_term"], "code": 1, "tail": ""}
+{"change": "LEAK_OUT: nat 97 / nat 100 -> nat 98 / nat 100", "verdict": "rejected", "theorems": ["LEAK_OUT_cast", "forward_integral_after_1_s_outside"], "code": 1, "tail": ""}
+{"change": "LEAK_DEAD: nat 199 / nat 200 -> nat 201 / nat 200", "verdict": "rejected", "theorems": ["LEAK_DEAD_cast", "codeIntegral_bounded", "codeIntegrate_bounded", "forward_integral_after_1_s_outside"], "code": 1, "tail": ""}
+{"change": "VMAX_CARRY: nat 9 / nat 20 -> nat 1 / nat 2", "verdict": "rejected", "theorems": ["VMAX_CARRY_cast", "cmdForward_abs_le"], "code": 1, "tail": ""}
+{"change": "VMAX: nat 3 / nat 10 -> nat 2 / nat 5", "verdict": "rejected", "theorems": ["VMAX_cast", "forward_integral_alone_saturates"], "code": 1, "tail": ""}
+{"change": "ENV_TILT_CARRY: nat 3300 / nat 1 -> nat 3400 / nat 1", "verdict": "rejected", "theorems": ["ENV_TILT_CARRY_cast", "clearance_carry_envelope"], "code": 1, "tail": ""}
+{"change": "ENV_TILT_CARRY: nat 3300 / nat 1 -> nat 3200 / nat 1", "verdict": "rejected", "theorems": ["ENV_TILT_CARRY_cast", "carry_envelope_tilt_exceeds_lift_clear"], "code": 1, "tail": ""}
+{"change": "MEASURED_ACC_WALK: nat 6071 / nat 1 -> nat 6072 / nat 1", "verdict": "rejected", "theorems": ["MEASURED_ACC_WALK_cast", "force_sum_walk_measured"], "code": 1, "tail": ""}
+{"change": "MEASURED_MID_CARRY: nat 441 / nat 1 -> nat 442 / nat 1", "verdict": "rejected", "theorems": ["MEASURED_MID_CARRY_cast", "split_carry_measured"], "code": 1, "tail": ""}
+{"change": "RACK_TOP: nat 83 / nat 100 -> nat 84 / nat 100", "verdict": "rejected", "theorems": ["RACK_TOP_cast", "REST_Z_eq", "old_gate_passed_with_corner_below_rack", "old_pose_fails_the_check"], "code": 1, "tail": ""}
+{"change": "MIN_LOAD: nat 1 / nat 1 -> nat 1 / nat 2", "verdict": "rejected", "theorems": ["MIN_LOAD_cast", "gate_share"], "code": 1, "tail": ""}
+{"change": "GRIP_K_Z: nat 2500 / nat 1 -> nat 2600 / nat 1", "verdict": "rejected", "theorems": ["GRIP_K_Z_cast", "hand_force_change_37_5_N", "trim_shift_37_5_N", "trim_split_guarantee_project"], "code": 1, "tail": ""}
+{"change": "clip forgets its upper limit", "verdict": "rejected", "theorems": ["clip_cast", "clip_eq_hi", "clip_le", "le_clip"], "code": 1, "tail": ""}
+{"change": "|x| is x", "verdict": "rejected", "theorems": ["abs-cases", "abs-cast"], "code": 1, "tail": ""}
+{"change": "the integral grows outside the band", "verdict": "rejected", "theorems": ["integrate_bounded", "integrate_cast"], "code": 1, "tail": ""}
+{"change": "a reset sets the error, not 0", "verdict": "rejected", "theorems": ["integral_bounded"], "code": 1, "tail": ""}
+{"change": "the trim is not clamped", "verdict": "rejected", "theorems": ["shiftStep_cast", "shift_bounded"], "code": 1, "tail": ""}
+{"change": "a failed tick does not reset the hold", "verdict": "rejected", "theorems": ["goodStep_cast", "goodTime_run"], "code": 1, "tail": ""}
+{"change": "no least load for a share", "verdict": "rejected", "theorems": ["gate_share", "share_cast"], "code": 1, "tail": ""}
+{"change": "the roll test forgets the sign", "verdict": "rejected", "theorems": ["levelOk_iff", "lift_check_lowest_corner"], "code": 1, "tail": ""}
+{"change": "atan2 is 0 on the negative axis", "verdict": "rejected", "theorems": ["atan2-is"], "code": 1, "tail": ""}
+{"change": "π one unit lower in its 20th digit", "verdict": "rejected", "theorems": ["ℝ_angles"], "code": 1, "tail": ""}

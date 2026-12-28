@@ -1,0 +1,292 @@
+-- LiftGate.lean: what a passing lift check gives in millimetres, newtons and ticks.
+-- The bar is a box with half-extents `BEAM_HX`, `BEAM_HY`, `BEAM_HZ`, its centre at height `z`; `a`, `s`, `b` are the
+-- vertical components of its fore-aft, long and up axes, so its point `(u, d, v)` is at height `z + u a + d s + v b`.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ
+from native.Decide use ℕ_discrete
+from solver.Algebra use Field
+from solver.Linarith use found, linarith, over, ◌&◌, ◌✕◌
+from solver.Ordered use Ordered
+from solver.Ring use atoms
+from std.Bool use Bool, false, true
+from std.Logic use inl, inr
+from std.Path use ap, refl, subst, sym, ◌≡◌
+use geometry.Angles as Given
+mod LiftGate {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) (A : Given.Angles F O decide_lt) where
+from geometry.Basic F O decide_lt use L, abs, abs-cases, abs-nonneg, abs-of_nonneg, abs_le, abs_lt, div-mul, of_abs_le, of_abs_lt, pick
+from geometry.Constants F use 
+    BALANCED, BEAM_HX, BEAM_HY, BEAM_HZ, CLEAR_SLACK, HOLD_S, LEVEL, LIFT_CLEAR, MIN_LOAD, RACK_TOP,
+    ROLL, TICK
+from geometry.Derived F O decide_lt use REST_Z, WEIGHT
+open A use arcsin, size-≤-arcsin
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+-- ---- clear of the rack
+-- The tilt test bounds the slope: if `|asin s| < a` then `|s| < a`.
+pub slope_lt_of_tilt : (s a : R) → neg 𝟙 ≤ s → s ≤ 𝟙 → abs (arcsin s) < a → abs s < a
+slope_lt_of_tilt s a h k t = linarith (over L & t & size-≤-arcsin s h k) (reify atoms) found tt
+
+-- A product is at least minus the product of the sizes.
+pub neg_le_mul_of_abs_le : (p q m : R) → abs p ≤ m → neg (m * abs q) ≤ p * q
+neg_le_mul_of_abs_le p q m h =
+    let (lo, up) = of_abs_le p m h in
+    elim (abs-cases q) [
+      | inl (s, e) ↦ linarith (over L & ap (m *◌) e & lo ✕ s) (reify atoms) found tt
+      | inr (s, e) ↦ linarith (over L & ap (m *◌) e & up ✕ s) (reify atoms) found tt
+    ]
+
+-- No point of the box is lower than its centre minus `ex |a| + ey |s| + ez`.
+pub bar_point_height : (z a s b u d v ex ey ez : R)
+    → abs u ≤ ex
+    → abs d ≤ ey
+    → abs v ≤ ez
+    → abs b ≤ 𝟙
+    → z - ex * abs a - ey * abs s - ez ≤ z + u * a + d * s + v * b
+bar_point_height z a s b u d v ex ey ez hu hd hv hb =
+    let ez0 : 𝟘 ≤ ez = linarith (over L & hv & abs-nonneg v) (reify atoms) found tt in
+    linarith
+      (over L & neg_le_mul_of_abs_le u a ex hu & neg_le_mul_of_abs_le d s ey hd
+        & neg_le_mul_of_abs_le v b ez hv
+        & ez0 ✕ hb)
+      (reify atoms) found tt
+
+-- The centre line: every point of it is more than `c - ey a` above where the centre rested.
+pub centre_line_clearance : (z s d rest ey c a : R)
+    → neg 𝟙 ≤ s
+    → s ≤ 𝟙
+    → abs d ≤ ey
+    → c < z - rest
+    → abs (arcsin s) < a
+    → rest + (c - ey * a) < z + d * s
+centre_line_clearance z s d rest ey c a h k hd clear tilt =
+    let slope : abs s ≤ a = linarith (over L & slope_lt_of_tilt s a h k tilt) (reify atoms) found tt in
+    let ey0 : 𝟘 ≤ ey = linarith (over L & hd & abs-nonneg d) (reify atoms) found tt in
+    linarith (over L & clear & ey0 ✕ slope & neg_le_mul_of_abs_le d s ey hd) (reify atoms) found tt
+
+-- The whole bar, with a roll term `ex |a|` left over.
+pub lift_gate_clearance : (z a s b u d v rackTop ex ey ez c t : R)
+    → neg 𝟙 ≤ s
+    → s ≤ 𝟙
+    → abs b ≤ 𝟙
+    → abs u ≤ ex
+    → abs d ≤ ey
+    → abs v ≤ ez
+    → c < z - (rackTop + ez)
+    → abs (arcsin s) < t
+    → rackTop + (c - ey * t) - ex * abs a < z + u * a + d * s + v * b
+lift_gate_clearance z a s b u d v rackTop ex ey ez c t h k hb hu hd hv clear tilt =
+    let slope : abs s ≤ t = linarith (over L & slope_lt_of_tilt s t h k tilt) (reify atoms) found tt in
+    let ey0 : 𝟘 ≤ ey = linarith (over L & hd & abs-nonneg d) (reify atoms) found tt in
+    linarith (over L & clear & ey0 ✕ slope & bar_point_height z a s b u d v ex ey ez hu hd hv hb)
+      (reify atoms) found tt
+
+-- 38 mm of required clearance minus what a 1.5 degree tilt takes off at the end leaves more than 3.9 mm.
+pub gate_margin : nat 39 / nat 10000 < LIFT_CLEAR - CLEAR_SLACK - BEAM_HY * LEVEL
+gate_margin = linarith (over L) (reify atoms) found tt
+
+-- When the clearance and level tests pass, both ends of the centre line are more than 3.9 mm above where it rested.
+pub lift_gate_ends_clear : (z s : R)
+    → neg 𝟙 ≤ s
+    → s ≤ 𝟙
+    → LIFT_CLEAR - CLEAR_SLACK < z - REST_Z
+    → abs (arcsin s) < LEVEL
+    → (REST_Z + nat 39 / nat 10000 < z - BEAM_HY * s)
+      × (REST_Z + nat 39 / nat 10000 < z + BEAM_HY * s)
+lift_gate_ends_clear z s h k clear tilt =
+    let far = centre_line_clearance z s BEAM_HY REST_Z BEAM_HY (LIFT_CLEAR - CLEAR_SLACK) LEVEL h k
+      (abs_le _ _ (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt)) clear tilt in
+    let near = centre_line_clearance z s (neg BEAM_HY) REST_Z BEAM_HY (LIFT_CLEAR - CLEAR_SLACK) LEVEL h k
+      (abs_le _ _ (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt)) clear tilt in
+    (linarith (over L & near) (reify atoms) found tt, linarith (over L & far) (reify atoms) found tt)
+
+-- The same, measured from the rack top.
+pub lift_gate_ends_above_rack_top : (z s : R)
+    → neg 𝟙 ≤ s
+    → s ≤ 𝟙
+    → LIFT_CLEAR - CLEAR_SLACK < z - REST_Z
+    → abs (arcsin s) < LEVEL
+    → (RACK_TOP + nat 339 / nat 10000 < z - BEAM_HY * s)
+      × (RACK_TOP + nat 339 / nat 10000 < z + BEAM_HY * s)
+lift_gate_ends_above_rack_top z s h k clear tilt =
+    let (p, q) = lift_gate_ends_clear z s h k clear tilt in
+    (linarith (over L & p) (reify atoms) found tt, linarith (over L & q) (reify atoms) found tt)
+
+-- The whole bar, with roll.
+pub lift_gate_bar_clear : (z a s b u d v : R)
+    → neg 𝟙 ≤ s
+    → s ≤ 𝟙
+    → abs b ≤ 𝟙
+    → abs u ≤ BEAM_HX
+    → abs d ≤ BEAM_HY
+    → abs v ≤ BEAM_HZ
+    → LIFT_CLEAR - CLEAR_SLACK < z - REST_Z
+    → abs (arcsin s) < LEVEL
+    → RACK_TOP + nat 39 / nat 10000 - BEAM_HX * abs a < z + u * a + d * s + v * b
+lift_gate_bar_clear z a s b u d v h k hb hu hd hv clear tilt =
+    linarith
+      (over L
+        & lift_gate_clearance z a s b u d v RACK_TOP BEAM_HX BEAM_HY BEAM_HZ (LIFT_CLEAR - CLEAR_SLACK)
+            LEVEL h k hb hu hd hv clear tilt)
+      (reify atoms) found tt
+
+-- The whole bar, not rolled.
+pub lift_gate_bar_clear_no_roll : (z s b u d v : R)
+    → neg 𝟙 ≤ s
+    → s ≤ 𝟙
+    → abs b ≤ 𝟙
+    → abs u ≤ BEAM_HX
+    → abs d ≤ BEAM_HY
+    → abs v ≤ BEAM_HZ
+    → LIFT_CLEAR - CLEAR_SLACK < z - REST_Z
+    → abs (arcsin s) < LEVEL
+    → RACK_TOP + nat 39 / nat 10000 < z + d * s + v * b
+lift_gate_bar_clear_no_roll z s b u d v h k hb hu hd hv clear tilt =
+    linarith
+      (over L & lift_gate_bar_clear z 𝟘 s b u d v h k hb hu hd hv clear tilt
+        & abs-of_nonneg 𝟘 (linarith (over L) (reify atoms) found tt))
+      (reify atoms) found tt
+
+-- ---- evenly loaded
+-- `carry_math.share(load, total)`: a robot's fraction of the total, or 0 when the total is `MIN_LOAD` or less
+unfoldable pub share : R → R → R
+share a t = pick (decide_lt MIN_LOAD t) (a / t) 𝟘
+
+-- If robot A's share is within `B` of one half, its load is within `B` times the total of half the total.
+pub gate_share : (La Lb B : R)
+    → B ≤ 𝟙 / nat 2
+    → abs (share La (La + Lb) - 𝟙 / nat 2) < B
+    → (𝟙 < La + Lb) × (abs (La - (La + Lb) / nat 2) < B * (La + Lb))
+unfolding share pick
+gate_share La Lb B hB h = go (decide_lt MIN_LOAD (La + Lb)) h
+  where
+    even : (q : R)
+        → 𝟘 < La + Lb
+        → q * (La + Lb) ≡ La
+        → abs (q - 𝟙 / nat 2) < B
+        → abs (La - (La + Lb) / nat 2) < B * (La + Lb)
+    even q t e g =
+        let (lo, up) = of_abs_lt _ _ g in
+        abs_lt _ _ (linarith (over L & e & lo ✕ t) (reify atoms) found tt) (linarith (over L & e & up ✕ t) (reify atoms) found tt)
+
+    go : (d : Dec (MIN_LOAD < La + Lb))
+        → abs (pick d (La / (La + Lb)) 𝟘 - 𝟙 / nat 2) < B
+        → (𝟙 < La + Lb) × (abs (La - (La + Lb) / nat 2) < B * (La + Lb))
+    go (yes t) g =
+        let one : 𝟙 < La + Lb = linarith (over L & t) (reify atoms) found tt in
+        let pos : 𝟘 < La + Lb = linarith (over L & t) (reify atoms) found tt in
+        (one, even (La / (La + Lb)) pos (div-mul La (La + Lb) pos) g)
+    go (no _) g = absurd (linarith (over L & hB & (of_abs_lt _ _ g).0) (reify atoms) found tt)
+
+-- With the project's numbers each robot's load is within 4.7088 N of 29.43 N.
+pub lift_gate_loads : (La Lb : R)
+    → La + Lb ≡ WEIGHT
+    → abs (share La (La + Lb) - 𝟙 / nat 2) < BALANCED
+    → (abs (La - nat 2943 / nat 100) < nat 47088 / nat 10000)
+      × (abs (Lb - nat 2943 / nat 100) < nat 47088 / nat 10000)
+lift_gate_loads La Lb statics h =
+    let (lo, up) = of_abs_lt _ _ (gate_share La Lb BALANCED (linarith (over L) (reify atoms) found tt) h).1 in
+    (abs_lt _ _ (linarith (over L & statics & lo) (reify atoms) found tt) (linarith (over L & statics & up) (reify atoms) found tt),
+      abs_lt _ _ (linarith (over L & statics & up) (reify atoms) found tt) (linarith (over L & statics & lo) (reify atoms) found tt))
+
+-- ---- held for the hold time
+-- `carry_math.good_step(good, ok, dt)`: `good + dt if ok else 0.0`
+unfoldable pub goodStep : R → Bool → R → R
+goodStep good true dt = good + dt
+goodStep good false dt = 𝟘
+
+-- the `good` counter after `n` ticks, from 0
+pub goodTime : R → (ℕ → Bool) → ℕ → R
+goodTime dt ok zero = 𝟘
+goodTime dt ok (suc n) = goodStep (goodTime dt ok n) (ok n) dt
+
+pub goodTime_succ : (dt : R) (ok : ℕ → Bool) (n : ℕ)
+    → goodTime dt ok (suc n) ≡ goodStep (goodTime dt ok n) (ok n) dt
+unfolding goodTime
+goodTime_succ dt ok n = refl
+
+-- The counter is the tick length times the number `k` of ticks, back from now, on which the test passed without a break.
+pub goodTime_run : (dt : R) (ok : ℕ → Bool) (n : ℕ)
+    → (k : ℕ) × (k N.≤ n) × (goodTime dt ok n ≡ nat k * dt)
+      × ((i : ℕ) → n N.- k N.≤ i → i N.< n → ok i ≡ true)
+unfolding goodTime goodStep
+goodTime_run dt ok zero =
+    (0, omega, linarith (over L & ap (◌* dt) F.ring.semiring.nat-zero) (reify atoms) found tt,
+      λ i h k. absurd (omega only k))
+goodTime_run dt ok (suc n) = go (ok n) refl (goodTime_run dt ok n)
+  where
+    go : (b : Bool)
+        → ok n ≡ b
+        → (k : ℕ) × (k N.≤ n) × (goodTime dt ok n ≡ nat k * dt)
+          × ((i : ℕ) → n N.- k N.≤ i → i N.< n → ok i ≡ true)
+        → (k : ℕ) × (k N.≤ suc n) × (goodStep (goodTime dt ok n) b dt ≡ nat k * dt)
+          × ((i : ℕ) → suc n N.- k N.≤ i → i N.< suc n → ok i ≡ true)
+    go true e (k, le, g, run) =
+        (suc k, omega only le,
+          linarith (over L & g & ap (◌* dt) (F.ring.semiring.nat-suc k)) (reify atoms) found tt,
+          λ i h j. elim (ℕ_discrete i n) [
+            | yes same ↦ subst (λ m. ok m ≡ true) (sym same) e
+            | no other ↦ run i (omega only (h, le)) (omega only (j, other))
+          ])
+    go false e r =
+        (0, omega, linarith (over L & ap (◌* dt) F.ring.semiring.nat-zero) (reify atoms) found tt,
+          λ i h j. absurd (omega only (h, j)))
+
+-- If the counter has reached `H`, those ticks span at least `H` seconds.
+pub gate_held : (dt H : R) (ok : ℕ → Bool) (n : ℕ)
+    → H ≤ goodTime dt ok n
+    → (k : ℕ) × (k N.≤ n) × (H ≤ nat k * dt)
+      × ((i : ℕ) → n N.- k N.≤ i → i N.< n → ok i ≡ true)
+gate_held dt H ok n fire =
+    let (k, le, g, run) = goodTime_run dt ok n in
+    (k, le, linarith (over L & fire & g) (reify atoms) found tt, run)
+
+-- With the project's numbers: on each of the last 30 ticks or more.
+pub gate_held_30_ticks : (ok : ℕ → Bool) (n : ℕ)
+    → HOLD_S ≤ goodTime TICK ok n
+    → (k : ℕ) × (30 N.≤ k) × (k N.≤ n) × ((i : ℕ) → n N.- k N.≤ i → i N.< n → ok i ≡ true)
+gate_held_30_ticks ok n fire =
+    let (k, le, held, run) = gate_held TICK HOLD_S ok n fire in
+    (k, linarith (over L & held) (reify atoms) found tt, le, run)
+
+-- The lift gate, put together, without the roll test.
+pub lift_gate_sound : (z s La Lb : ℕ → R) (ok : ℕ → Bool) (n : ℕ)
+    → ((i : ℕ) → (neg 𝟙 ≤ s i) × (s i ≤ 𝟙))
+    → ((i : ℕ) → ok i ≡ true
+        → (LIFT_CLEAR - CLEAR_SLACK < z i - REST_Z) × (abs (arcsin (s i)) < LEVEL)
+          × (abs (share (La i) (La i + Lb i) - 𝟙 / nat 2) < BALANCED))
+    → HOLD_S ≤ goodTime TICK ok n
+    → (k : ℕ) × (30 N.≤ k) × (k N.≤ n)
+      × ((i : ℕ) → n N.- k N.≤ i → i N.< n
+          → ((REST_Z + nat 39 / nat 10000 < z i - BEAM_HY * s i)
+              × (REST_Z + nat 39 / nat 10000 < z i + BEAM_HY * s i))
+            × (abs (La i - (La i + Lb i) / nat 2) < BALANCED * (La i + Lb i)))
+lift_gate_sound z s La Lb ok n hs hok fire =
+    let (k, many, le, run) = gate_held_30_ticks ok n fire in
+    (k, many, le,
+      λ i h j.
+        let (c, t, e) = hok i (run i h j) in
+        (lift_gate_ends_clear (z i) (s i) (hs i).0 (hs i).1 c t,
+          (gate_share (La i) (Lb i) BALANCED (linarith (over L) (reify atoms) found tt) e).1))
+
+-- ---- the check as the code computes it: the predicates of sim/carry_math.py, by name
+abbrev pub clearOk : R → Type 0
+clearOk clear = LIFT_CLEAR - CLEAR_SLACK < clear
+
+abbrev pub levelOk : R → R → Type 0
+levelOk tilt roll = (abs tilt < LEVEL) × (abs roll < ROLL)
+
+abbrev pub shareOk : R → Type 0
+shareOk s = abs (s - 𝟙 / nat 2) < BALANCED
+
+abbrev pub evenOk : R → R → Type 0
+evenOk sA sB = shareOk sA × shareOk sB
+
+abbrev pub steadyOk : R → Type 0
+steadyOk good = HOLD_S ≤ good

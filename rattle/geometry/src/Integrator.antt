@@ -1,0 +1,230 @@
+-- Integrator.lean: the integral term of the position hold `CarryTask._drive`.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use suc, zero, ℕ
+from solver.Algebra use Field
+from solver.Linarith use found, linarith, over, ◌&◌, ◌✕◌
+from solver.Ordered use Ordered
+from solver.Ring use atoms
+from std.Bool use Bool, false, true, true≢false
+from std.Path use ap, subst, ◌≡◌
+mod Integrator {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) where
+from geometry.Basic F O decide_lt use L, abs, abs_clip_le, abs_le, abs_mul_leak, clip, clip_eq_hi, clip_le, le_clip, of_abs_le, pick, scaled_bound
+from geometry.Constants F use 
+    INTEGRATE_STEP, IW_LIMIT, IX_LIMIT, IY_LIMIT, KI_W, KI_X, KI_Y, KP_W, KP_X, KP_Y, LEAK_DEAD,
+    LEAK_OUT, VMAX, VMAX_CARRY, V_BACK
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+-- `integrate(i, e, band, dead, limit)`, with the code's three literals as parameters
+unfoldable pub integrate : (kOut kDead step i e band dead limit : R) → R
+integrate kOut kDead step i e band dead limit =
+    pick (decide_lt band (abs e)) (i * kOut)
+      (pick (decide_lt dead (abs e)) (clip (i + e * step) (neg limit) limit) (i * kDead))
+
+-- One tick keeps the integral inside its limit, for any error and any band.
+pub integrate_bounded : (kOut kDead step i e band dead limit : R)
+    → 𝟘 ≤ kOut
+    → kOut ≤ 𝟙
+    → 𝟘 ≤ kDead
+    → kDead ≤ 𝟙
+    → 𝟘 ≤ limit
+    → abs i ≤ limit
+    → abs (integrate kOut kDead step i e band dead limit) ≤ limit
+unfolding integrate pick
+integrate_bounded kOut kDead step i e band dead limit o0 o1 d0 d1 hL hi =
+    go (decide_lt band (abs e)) (decide_lt dead (abs e))
+  where
+    go : (p : Dec (band < abs e)) (q : Dec (dead < abs e))
+        → abs (pick p (i * kOut) (pick q (clip (i + e * step) (neg limit) limit) (i * kDead)))
+            ≤ limit
+    go (yes _) q = abs_mul_leak i kOut limit o0 o1 hi
+    go (no _) (yes _) = abs_clip_le _ limit hL
+    go (no _) (no _) = abs_mul_leak i kDead limit d0 d1 hi
+
+-- what one tick feeds an integral: the error, the bands in force, and whether it is set back to 0
+pub record Input : Type ℓ where
+  pub e : R
+  pub band : R
+  pub dead : R
+  pub reset : Bool
+
+-- one tick of the task, the reset included
+pub tick : (kOut kDead step limit before : R) → Input → Bool → R
+tick kOut kDead step limit before x true = 𝟘
+tick kOut kDead step limit before x false =
+    integrate kOut kDead step before x.e x.band x.dead limit
+
+-- the integral after `n` ticks, exactly as the code updates it, from 0
+pub integral : (kOut kDead step limit : R) → (ℕ → Input) → ℕ → R
+integral kOut kDead step limit inp zero = 𝟘
+integral kOut kDead step limit inp (suc n) =
+    tick kOut kDead step limit (integral kOut kDead step limit inp n) (inp n) (inp n).reset
+
+-- The integral never leaves `[-limit, limit]`: at every tick, for every sequence of errors, bands and resets.
+pub integral_bounded : (kOut kDead step limit : R)
+    → 𝟘 ≤ kOut
+    → kOut ≤ 𝟙
+    → 𝟘 ≤ kDead
+    → kDead ≤ 𝟙
+    → 𝟘 ≤ limit
+    → (inp : ℕ → Input) (n : ℕ) → abs (integral kOut kDead step limit inp n) ≤ limit
+unfolding integral tick
+integral_bounded kOut kDead step limit o0 o1 d0 d1 hL inp zero =
+    abs_le _ _ (linarith (over L & hL) (reify atoms) found tt) hL
+integral_bounded kOut kDead step limit o0 o1 d0 d1 hL inp (suc n) =
+    go _ (integral_bounded kOut kDead step limit o0 o1 d0 d1 hL inp n) (inp n) (inp n).reset
+  where
+    go : (before : R)
+        → abs before ≤ limit
+        → (x : Input) (b : Bool) → abs (tick kOut kDead step limit before x b) ≤ limit
+    go before h x true = abs_le _ _ (linarith (over L & hL) (reify atoms) found tt) hL
+    go before h x false = integrate_bounded kOut kDead step before _ _ _ limit o0 o1 d0 d1 hL h
+
+-- While the error stays outside the band the integral drains: after `j` such ticks from any tick `m` it is at
+-- most `kOut ^ j * limit` in size.
+pub integral_leak : (kOut kDead step limit : R)
+    → 𝟘 ≤ kOut
+    → kOut ≤ 𝟙
+    → 𝟘 ≤ kDead
+    → kDead ≤ 𝟙
+    → 𝟘 ≤ limit
+    → (inp : ℕ → Input) (m j : ℕ)
+    → ((i : ℕ) → m N.≤ i → i N.< m N.+ j → ((inp i).reset ≡ false) × ((inp i).band < abs (inp i).e))
+    → abs (integral kOut kDead step limit inp (m N.+ j)) ≤ kOut ^ j * limit
+unfolding integral tick integrate pick
+integral_leak kOut kDead step limit o0 o1 d0 d1 hL inp m zero out =
+    let same : m ≡ m N.+ 0 = omega in
+    let start =
+      subst (λ n. abs (integral kOut kDead step limit inp n) ≤ limit) same
+        (integral_bounded kOut kDead step limit o0 o1 d0 d1 hL inp m) in
+    linarith (over L & start & ap (◌* limit) (F.ring.semiring.pow-zero kOut)) (reify atoms) found tt
+integral_leak kOut kDead step limit o0 o1 d0 d1 hL inp m (suc j) out =
+    let before =
+      integral_leak kOut kDead step limit o0 o1 d0 d1 hL inp m j λ i h k. out i h omega in
+    let (r, b) = out (m N.+ j) omega omega in
+    let same : suc (m N.+ j) ≡ m N.+ suc j = omega in
+    subst (λ n. abs (integral kOut kDead step limit inp n) ≤ kOut ^ suc j * limit) same
+      (go _ before (inp (m N.+ j)) (inp (m N.+ j)).reset r b (decide_lt _ _))
+  where
+    go : (was : R)
+        → abs was ≤ kOut ^ j * limit
+        → (x : Input) (s : Bool)
+        → s ≡ false
+        → x.band < abs x.e
+        → (p : Dec (x.band < abs x.e))
+        → abs (elim s as (λ _. R) [
+              | true ↦ 𝟘
+              | false ↦ pick p (was * kOut)
+                (pick (decide_lt x.dead (abs x.e)) (clip (was + x.e * step) (neg limit) limit)
+                  (was * kDead))
+            ])
+            ≤ kOut ^ suc j * limit
+    go was h x true r b p = absurd (true≢false r)
+    go was h x false r b (no n) = absurd (n b)
+    go was h x false r b (yes _) =
+        let (l, u) = of_abs_le was _ h in
+        let e = ap (◌* limit) (F.ring.semiring.pow-suc kOut j) in
+        abs_le _ _ (linarith (over L & e & l ✕ o0) (reify atoms) found tt)
+          (linarith (over L & e & u ✕ o0) (reify atoms) found tt)
+
+-- ---- the code's numbers
+unfoldable pub codeIntegrate : (i e band dead limit : R) → R
+codeIntegrate i e band dead limit = integrate LEAK_OUT LEAK_DEAD INTEGRATE_STEP i e band dead limit
+
+pub codeIntegral : R → (ℕ → Input) → ℕ → R
+codeIntegral limit inp n = integral LEAK_OUT LEAK_DEAD INTEGRATE_STEP limit inp n
+
+pub codeIntegrate_bounded : (i e band dead limit : R)
+    → 𝟘 ≤ limit
+    → abs i ≤ limit
+    → abs (codeIntegrate i e band dead limit) ≤ limit
+unfolding codeIntegrate
+codeIntegrate_bounded i e band dead limit hL hi =
+    integrate_bounded LEAK_OUT LEAK_DEAD INTEGRATE_STEP i e band dead limit (linarith (over L) (reify atoms) found tt)
+      (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) hL hi
+
+pub codeIntegral_bounded : (limit : R)
+    → 𝟘 ≤ limit
+    → (inp : ℕ → Input) (n : ℕ) → abs (codeIntegral limit inp n) ≤ limit
+unfolding codeIntegral
+codeIntegral_bounded limit hL inp n =
+    integral_bounded LEAK_OUT LEAK_DEAD INTEGRATE_STEP limit (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) hL inp n
+
+-- Forward: the term is at most 0.36 m/s.
+pub forward_integral_term : (inp : ℕ → Input) (n : ℕ)
+    → (abs (codeIntegral IX_LIMIT inp n) ≤ nat 3 / nat 10) × (abs (KI_X * codeIntegral IX_LIMIT inp n) ≤ nat 36 / nat 100)
+forward_integral_term inp n =
+    let h = codeIntegral_bounded IX_LIMIT (linarith (over L) (reify atoms) found tt) inp n in
+    (linarith (over L & h) (reify atoms) found tt, scaled_bound KI_X _ IX_LIMIT _ (linarith (over L) (reify atoms) found tt) h (linarith (over L) (reify atoms) found tt))
+
+-- Sideways: at most 0.08 m/s.
+pub lateral_integral_term : (inp : ℕ → Input) (n : ℕ)
+    → (abs (codeIntegral IY_LIMIT inp n) ≤ nat 8 / nat 100) × (abs (KI_Y * codeIntegral IY_LIMIT inp n) ≤ nat 8 / nat 100)
+lateral_integral_term inp n =
+    let h = codeIntegral_bounded IY_LIMIT (linarith (over L) (reify atoms) found tt) inp n in
+    (linarith (over L & h) (reify atoms) found tt, scaled_bound KI_Y _ IY_LIMIT _ (linarith (over L) (reify atoms) found tt) h (linarith (over L) (reify atoms) found tt))
+
+-- Heading: at most 0.6 rad/s, as much as the turning command's own clip.
+pub yaw_integral_term : (inp : ℕ → Input) (n : ℕ)
+    → (abs (codeIntegral IW_LIMIT inp n) ≤ nat 2 / nat 10) × (abs (KI_W * codeIntegral IW_LIMIT inp n) ≤ nat 6 / nat 10)
+yaw_integral_term inp n =
+    let h = codeIntegral_bounded IW_LIMIT (linarith (over L) (reify atoms) found tt) inp n in
+    (linarith (over L & h) (reify atoms) found tt, scaled_bound KI_W _ IW_LIMIT _ (linarith (over L) (reify atoms) found tt) h (linarith (over L) (reify atoms) found tt))
+
+-- After 50 ticks in a row (1 s) with the error outside the band, the forward integral is at most 0.066.
+pub forward_integral_after_1_s_outside : (inp : ℕ → Input) (m : ℕ)
+    → ((i : ℕ) → m N.≤ i → i N.< m N.+ 50 → ((inp i).reset ≡ false) × ((inp i).band < abs (inp i).e))
+    → abs (codeIntegral IX_LIMIT inp (m N.+ 50)) ≤ nat 66 / nat 1000
+unfolding codeIntegral
+forward_integral_after_1_s_outside inp m out =
+    linarith
+      (over L
+        & integral_leak LEAK_OUT LEAK_DEAD INTEGRATE_STEP IX_LIMIT (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) inp
+            m 50 out)
+      (reify atoms) found tt
+
+-- ---- the commands
+unfoldable pub cmdForward : (vff bx ix vmax : R) → R
+cmdForward vff bx ix vmax = clip (vff + KP_X * bx + KI_X * ix) (neg V_BACK) vmax
+
+unfoldable pub cmdLateral : (ey iy side yff : R) → R
+cmdLateral ey iy side yff = clip (yff + KP_Y * ey + KI_Y * iy) (neg side) side
+
+unfoldable pub cmdYaw : (yerr iw turn : R) → R
+cmdYaw yerr iw turn = clip (KP_W * yerr + KI_W * iw) (neg turn) turn
+
+pub cmdForward_bounds : (vff bx ix vmax : R)
+    → neg (nat 3 / nat 10) ≤ vmax
+    → (neg (nat 3 / nat 10) ≤ cmdForward vff bx ix vmax) × (cmdForward vff bx ix vmax ≤ vmax)
+unfolding cmdForward
+cmdForward_bounds vff bx ix vmax h = (le_clip _ _ _ h, clip_le _ _ _)
+
+pub cmdForward_abs_le : (vff bx ix vmax : R)
+    → neg (nat 3 / nat 10) ≤ vmax
+    → vmax ≤ VMAX_CARRY
+    → abs (cmdForward vff bx ix vmax) ≤ nat 45 / nat 100
+cmdForward_abs_le vff bx ix vmax h hv =
+    let (lo, up) = cmdForward_bounds vff bx ix vmax h in
+    abs_le _ _ (linarith (over L & lo) (reify atoms) found tt) (linarith (over L & up & hv) (reify atoms) found tt)
+
+pub cmdLateral_abs_le : (ey iy side yff : R) → 𝟘 ≤ side → abs (cmdLateral ey iy side yff) ≤ side
+unfolding cmdLateral
+cmdLateral_abs_le ey iy side yff hs = abs_clip_le _ side hs
+
+pub cmdYaw_abs_le : (yerr iw turn : R) → 𝟘 ≤ turn → abs (cmdYaw yerr iw turn) ≤ turn
+unfolding cmdYaw
+cmdYaw_abs_le yerr iw turn ht = abs_clip_le _ turn ht
+
+-- With the integral at its limit the forward command stays on its clip until the robot is 4 cm past its target.
+pub forward_integral_alone_saturates : (bx : R)
+    → neg (nat 4 / nat 100) ≤ bx
+    → cmdForward 𝟘 bx IX_LIMIT VMAX ≡ nat 3 / nat 10
+unfolding cmdForward
+forward_integral_alone_saturates bx h =
+    clip_eq_hi _ _ _ (linarith (over L) (reify atoms) found tt) (linarith (over L & h) (reify atoms) found tt)

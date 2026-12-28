@@ -7,3 +7,5 @@ __pycache__/
 MUJOCO_LOG.TXT
 demo/*.mp4
 lean/.lake/
+rattle/lib
+rattle/**/target/

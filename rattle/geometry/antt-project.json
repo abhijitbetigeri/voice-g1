@@ -1,0 +1,12 @@
+{
+  "name": "geometry",
+  "mounts": {
+    "solver": "../lib/solver",
+    "reals": "../lib/reals",
+    "reals_classical": "../lib/reals-classical",
+    "native": "../lib/native",
+    "std": "../lib"
+  },
+  "native-extensions": ["nat"],
+  "axioms": ["Prim.Axiom.lem"]
+}

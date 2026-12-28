@@ -1,0 +1,67 @@
+-- The headline results of the real numbers, with nothing left to assume about angles: Roll.antt and Envelope.antt taken
+-- at the library's ℝ, arcsine, atan2 and π. The other theorems hold there in the same way.
+use Prim.Native.Nat as N
+from Prim.Native.Nat use ℕ
+from reals.Analysis.Pi use π
+from reals.Dedekind use ℝ
+from reals.Dedekind.Real use ℝ_field
+from reals.Field.CompleteField use whole, 𝟙, ◌*◌, ◌+◌, ◌-◌, ◌<◌, ◌≤◌, ◌^◌
+from reals_classical.Classical use ◌⁻¹
+from std.Bool use Bool, true
+from std.Path use ◌≡◌
+from geometry.RealField use decide_lt, ℝ_F, ℝ_O
+from geometry.Reals use arcsin, atan2, ℝ_angles
+from geometry.Basic ℝ_F ℝ_O decide_lt use abs
+from geometry.Constants ℝ_F use
+    BALANCED, BEAM_HX, BEAM_HY, BEAM_HZ, CLEAR_SLACK, ENV_TILT_CARRY, HOLD_S, LEVEL, LIFT_CLEAR,
+    RACK_TOP, ROLL, TICK
+from geometry.Derived ℝ_F ℝ_O decide_lt use REST_Z
+from geometry.LiftGate ℝ_F ℝ_O decide_lt ℝ_angles use goodTime, share
+use geometry.Envelope as Envelope
+use geometry.Roll as Roll
+
+infixl 70 ◌/◌
+abbrev ◌/◌ : ℝ → ℝ → ℝ
+x / y = x * y ⁻¹
+
+-- When the lift check's clearance and level tests pass, every point of the bar is more than 2.9 mm above the rack top.
+pub lift_check_bar_clear : (z a s b u d v : ℝ)
+    → a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙
+    → abs u ≤ BEAM_HX
+    → abs d ≤ BEAM_HY
+    → abs v ≤ BEAM_HZ
+    → LIFT_CLEAR - CLEAR_SLACK < z - REST_Z
+    → (abs (arcsin s) < LEVEL) × (abs (atan2 a b) < ROLL)
+    → RACK_TOP + whole 29 / whole 10000 < z + u * a + d * s + v * b
+lift_check_bar_clear = Roll.lift_check_bar_clear ℝ_F ℝ_O decide_lt ℝ_angles
+
+-- If the robots move off after tick `n`, that held on each of the last 30 ticks or more, with the load even.
+pub lift_check_sound : (z a s b La Lb : ℕ → ℝ) (ok : ℕ → Bool) (n : ℕ)
+    → ((i : ℕ) → a i ^ 2 + s i ^ 2 + b i ^ 2 ≡ 𝟙)
+    → ((i : ℕ) → ok i ≡ true
+        → (LIFT_CLEAR - CLEAR_SLACK < z i - REST_Z)
+          × ((abs (arcsin (s i)) < LEVEL) × (abs (atan2 (a i) (b i)) < ROLL))
+          × ((abs (share (La i) (La i + Lb i) - 𝟙 / whole 2) < BALANCED)
+              × (abs (share (Lb i) (La i + Lb i) - 𝟙 / whole 2) < BALANCED)))
+    → HOLD_S ≤ goodTime TICK ok n
+    → (k : ℕ) × (30 N.≤ k) × (k N.≤ n)
+      × ((i : ℕ) → n N.- k N.≤ i → i N.< n
+          → ((u d v : ℝ) → abs u ≤ BEAM_HX → abs d ≤ BEAM_HY → abs v ≤ BEAM_HZ
+              → RACK_TOP + whole 29 / whole 10000 < z i + u * a i + d * s i + v * b i)
+            × (abs (La i - (La i + Lb i) / whole 2) < BALANCED * (La i + Lb i)))
+lift_check_sound = Roll.lift_check_sound ℝ_F ℝ_O decide_lt ℝ_angles
+
+-- The older check, without the roll test, passed a pose with a corner more than 5 mm below the rack top.
+pub old_gate_passed_with_corner_below_rack : (z a s b : ℝ)
+    × (a ^ 2 + s ^ 2 + b ^ 2 ≡ 𝟙)
+    × (LIFT_CLEAR - CLEAR_SLACK < z - REST_Z)
+    × (abs (arcsin s) < LEVEL)
+    × (z - BEAM_HX * abs a - BEAM_HY * abs s - BEAM_HZ * abs b < RACK_TOP - whole 5 / whole 1000)
+old_gate_passed_with_corner_below_rack =
+    Roll.old_gate_passed_with_corner_below_rack ℝ_F ℝ_O decide_lt ℝ_angles
+
+-- A tilt at the monitor's limit lowers an end of the bar by more than 74 mm.
+pub carry_envelope_tilt_exceeds_lift_clear :
+    LIFT_CLEAR + whole 24 / whole 1000 < BEAM_HY * (ENV_TILT_CARRY / whole 1000 * (π / whole 180))
+carry_envelope_tilt_exceeds_lift_clear =
+    Envelope.carry_envelope_tilt_exceeds_lift_clear ℝ_F ℝ_O decide_lt ℝ_angles

@@ -1,0 +1,174 @@
+-- Basic.lean: `numpy.clip`, and a leak that shrinks a bounded value.
+-- Everything holds in any ordered field in which `<` is decided: the real numbers, and the fractions, on which it runs.
+from solver.Algebra use Field
+from solver.Linarith use Linear, found, linarith, nlinarith, of_field, over, ◌&◌, ◌✕◌
+from solver.Ordered use Ordered, lt_irrefl
+from solver.Ring use atoms
+from std.Logic use inl, inr, ◌⊎◌
+from std.Path use ap, refl, subst, ◌≡◌
+mod Basic {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) where
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+abbrev pub L : Linear {ℓ, 0} R
+L = of_field F O
+
+unfoldable pub pick {κ μ} : {P : Type κ} {A : Type μ} → Dec P → A → A → A
+pick (yes _) a b = a
+pick (no _) a b = b
+
+unfoldable pub min : R → R → R
+min x y = pick (decide_lt y x) y x
+
+unfoldable pub max : R → R → R
+max x y = pick (decide_lt x y) y x
+
+unfoldable pub abs : R → R
+abs x = pick (decide_lt x 𝟘) (neg x) x
+
+min-cases : (x y : R) → ((x ≤ y) × (min x y ≡ x)) ⊎ ((y ≤ x) × (min x y ≡ y))
+unfolding min pick
+min-cases x y = go (decide_lt y x)
+  where
+    go : (d : Dec (y < x)) → ((x ≤ y) × (pick d y x ≡ x)) ⊎ ((y ≤ x) × (pick d y x ≡ y))
+    go (yes h) = inr (linarith (over L & h) (reify atoms) found tt, refl)
+    go (no n) = inl (linarith (over L & n) (reify atoms) found tt, refl)
+
+max-cases : (x y : R) → ((y ≤ x) × (max x y ≡ x)) ⊎ ((x ≤ y) × (max x y ≡ y))
+unfolding max pick
+max-cases x y = go (decide_lt x y)
+  where
+    go : (d : Dec (x < y)) → ((y ≤ x) × (pick d y x ≡ x)) ⊎ ((x ≤ y) × (pick d y x ≡ y))
+    go (yes h) = inr (linarith (over L & h) (reify atoms) found tt, refl)
+    go (no n) = inl (linarith (over L & n) (reify atoms) found tt, refl)
+
+pub abs-cases : (x : R) → ((𝟘 ≤ x) × (abs x ≡ x)) ⊎ ((x ≤ 𝟘) × (abs x ≡ neg x))
+unfolding abs pick
+abs-cases x = go (decide_lt x 𝟘)
+  where
+    go : (d : Dec (x < 𝟘)) → ((𝟘 ≤ x) × (pick d (neg x) x ≡ x)) ⊎ ((x ≤ 𝟘) × (pick d (neg x) x ≡ neg x))
+    go (yes h) = inr (linarith (over L & h) (reify atoms) found tt, refl)
+    go (no n) = inl (linarith (over L & n) (reify atoms) found tt, refl)
+
+-- `|x| ≤ a` is `-a ≤ x` and `x ≤ a`, and so for `<`
+pub of_abs_le : (x a : R) → abs x ≤ a → (neg a ≤ x) × (x ≤ a)
+of_abs_le x a h = elim (abs-cases x) [
+  | inl (s, e) ↦ (linarith (over L & h & s & e) (reify atoms) found tt,
+      linarith (over L & h & s & e) (reify atoms) found tt)
+  | inr (s, e) ↦ (linarith (over L & h & s & e) (reify atoms) found tt,
+      linarith (over L & h & s & e) (reify atoms) found tt)
+]
+
+pub abs_le : (x a : R) → neg a ≤ x → x ≤ a → abs x ≤ a
+abs_le x a h k = elim (abs-cases x) [
+  | inl (s, e) ↦ linarith (over L & k & e) (reify atoms) found tt
+  | inr (s, e) ↦ linarith (over L & h & e) (reify atoms) found tt
+]
+
+pub of_abs_lt : (x a : R) → abs x < a → (neg a < x) × (x < a)
+of_abs_lt x a h = elim (abs-cases x) [
+  | inl (s, e) ↦ (linarith (over L & h & s & e) (reify atoms) found tt,
+      linarith (over L & h & s & e) (reify atoms) found tt)
+  | inr (s, e) ↦ (linarith (over L & h & s & e) (reify atoms) found tt,
+      linarith (over L & h & s & e) (reify atoms) found tt)
+]
+
+pub abs_lt : (x a : R) → neg a < x → x < a → abs x < a
+abs_lt x a h k = elim (abs-cases x) [
+  | inl (s, e) ↦ linarith (over L & k & e) (reify atoms) found tt
+  | inr (s, e) ↦ linarith (over L & h & e) (reify atoms) found tt
+]
+
+pub abs-nonneg : (x : R) → 𝟘 ≤ abs x
+abs-nonneg x = elim (abs-cases x) [
+  | inl (s, e) ↦ linarith (over L & s & e) (reify atoms) found tt
+  | inr (s, e) ↦ linarith (over L & s & e) (reify atoms) found tt
+]
+
+pub abs-self : (x : R) → (neg (abs x) ≤ x) × (x ≤ abs x)
+abs-self x = of_abs_le x (abs x) (linarith (over L) (reify atoms) found tt)
+
+pub abs-of_nonneg : (x : R) → 𝟘 ≤ x → abs x ≡ x
+abs-of_nonneg x h = elim (abs-cases x) [
+  | inl (s, e) ↦ e
+  | inr (s, e) ↦ linarith (over L & h & s & e) (reify atoms) found tt
+]
+
+-- ---- division
+pub ne-zero_of_pos : (x : R) → 𝟘 < x → ¬ (x ≡ 𝟘)
+ne-zero_of_pos x h e = lt_irrefl O 𝟘 (subst (𝟘 <◌) e h)
+
+pub div-mul : (y d : R) → 𝟘 < d → y / d * d ≡ y
+div-mul y d h =
+    linarith (over L & ap (y *◌) (F.mul-recip d (ne-zero_of_pos d h))) (reify atoms) found tt
+
+pub le_div : (x y d : R) → 𝟘 < d → x * d ≤ y → x ≤ y / d
+le_div x y d h k = go (y / d) (div-mul y d h)
+  where
+    go : (q : R) → q * d ≡ y → x ≤ q
+    go q e = nlinarith (over L & h & k & e) (reify atoms) found tt
+
+pub abs_le_div : (x y d : R)
+    → 𝟘 < d → (𝟘 ≤ x → x * d ≤ y) → (x ≤ 𝟘 → neg x * d ≤ y) → abs x ≤ y / d
+abs_le_div x y d h p n = elim (abs-cases x) [
+  | inl (s, e) ↦ linarith (over L & e & le_div x y d h (p s)) (reify atoms) found tt
+  | inr (s, e) ↦ linarith (over L & e & le_div (neg x) y d h (n s)) (reify atoms) found tt
+]
+
+-- ---- the seven of Basic.lean
+-- `numpy.clip(x, lo, hi)`, which numpy defines as `minimum(maximum(x, lo), hi)`
+unfoldable pub clip : R → R → R → R
+clip x lo hi = min (max x lo) hi
+
+pub clip_le : (x lo hi : R) → clip x lo hi ≤ hi
+unfolding clip
+clip_le x lo hi = elim (min-cases (max x lo) hi) [
+  | inl (s, e) ↦ linarith (over L & s & e) (reify atoms) found tt
+  | inr (s, e) ↦ linarith (over L & s & e) (reify atoms) found tt
+]
+
+pub le_clip : (x lo hi : R) → lo ≤ hi → lo ≤ clip x lo hi
+unfolding clip
+le_clip x lo hi h = elim (min-cases (max x lo) hi) [
+  | inl (s, e) ↦ elim (max-cases x lo) [
+    | inl (t, f) ↦ linarith (over L & h & e & t & f) (reify atoms) found tt
+    | inr (t, f) ↦ linarith (over L & h & e & t & f) (reify atoms) found tt
+  ]
+  | inr (s, e) ↦ linarith (over L & h & e) (reify atoms) found tt
+]
+
+pub abs_clip_le : (x a : R) → 𝟘 ≤ a → abs (clip x (neg a) a) ≤ a
+abs_clip_le x a h =
+    abs_le _ _ (le_clip x (neg a) a (linarith (over L & h) (reify atoms) found tt)) (clip_le x (neg a) a)
+
+-- A value at or above the upper limit is clipped to exactly the upper limit.
+pub clip_eq_hi : (x lo hi : R) → lo ≤ hi → hi ≤ x → clip x lo hi ≡ hi
+unfolding clip
+clip_eq_hi x lo hi h k = elim (min-cases (max x lo) hi) [
+  | inl (s, e) ↦ elim (max-cases x lo) [
+    | inl (t, f) ↦ linarith (over L & h & k & s & e & t & f) (reify atoms) found tt
+    | inr (t, f) ↦ linarith (over L & h & k & s & e & t & f) (reify atoms) found tt
+  ]
+  | inr (s, e) ↦ e
+]
+
+-- Multiplying by a factor between 0 and 1 keeps a value inside a bound it was inside.
+pub abs_mul_leak : (i k a : R) → 𝟘 ≤ k → k ≤ 𝟙 → abs i ≤ a → abs (i * k) ≤ a
+abs_mul_leak i k a h g b =
+    let (l, u) = of_abs_le i a b in
+    let n : 𝟘 ≤ a = linarith (over L & l & u) (reify atoms) found tt in
+    abs_le _ _ (linarith (over L & l ✕ h & n ✕ g) (reify atoms) found tt)
+      (linarith (over L & u ✕ h & n ✕ g) (reify atoms) found tt)
+
+-- If `|x| ≤ a` then `|k * x| ≤ k * a` for a gain `k ≥ 0`; `B` is that product, written out.
+pub scaled_bound : (k x a B : R) → 𝟘 ≤ k → abs x ≤ a → k * a ≡ B → abs (k * x) ≤ B
+scaled_bound k x a B h b e =
+    let (l, u) = of_abs_le x a b in
+    abs_le _ _ (linarith (over L & l ✕ h & e) (reify atoms) found tt)
+      (linarith (over L & u ✕ h & e) (reify atoms) found tt)

@@ -1,0 +1,111 @@
+-- Written by gen_constants.py from lean/CarryProofs/Constants.lean, which the project generates from its Python. Do not edit.
+from solver.Algebra use Field
+mod Constants {ℓ} {R : Type ℓ} (F : Field R) where
+
+infixl 70 ◌/◌
+open F use ◌/◌, ring.semiring.nat
+
+abbrev pub BEAM_HX : R
+BEAM_HX = nat 3 / nat 100
+abbrev pub BEAM_HY : R
+BEAM_HY = nat 13 / nat 10
+abbrev pub BEAM_HZ : R
+BEAM_HZ = nat 3 / nat 100
+abbrev pub BEAM_MASS : R
+BEAM_MASS = nat 6 / nat 1
+abbrev pub RACK_TOP : R
+RACK_TOP = nat 83 / nat 100
+abbrev pub GRIP_K_Z : R
+GRIP_K_Z = nat 2500 / nat 1
+abbrev pub GRAVITY : R
+GRAVITY = nat 981 / nat 100
+abbrev pub TICK : R
+TICK = nat 1 / nat 50
+abbrev pub SPACING : R
+SPACING = nat 1 / nat 2
+abbrev pub SEAT_SIDE : R
+SEAT_SIDE = nat 3 / nat 250
+abbrev pub OFF_LINE : R
+OFF_LINE = nat 1 / nat 20
+abbrev pub LOWER_BAR : R
+LOWER_BAR = nat 3 / nat 100
+abbrev pub LOWER_ROLL_DEG : R
+LOWER_ROLL_DEG = nat 2 / nat 1
+abbrev pub ENV_TILT_CARRY : R
+ENV_TILT_CARRY = nat 3300 / nat 1
+abbrev pub ENV_ROLL_CARRY : R
+ENV_ROLL_CARRY = nat 3200 / nat 1
+abbrev pub MEASURED_ACC_WALK : R
+MEASURED_ACC_WALK = nat 6071 / nat 1
+abbrev pub MEASURED_MID_CARRY : R
+MEASURED_MID_CARRY = nat 441 / nat 1
+abbrev pub LIFT_CLEAR : R
+LIFT_CLEAR = nat 1 / nat 20
+abbrev pub CLEAR_SLACK : R
+CLEAR_SLACK = nat 3 / nat 250
+abbrev pub BALANCED : R
+BALANCED = nat 2 / nat 25
+abbrev pub HOLD_S : R
+HOLD_S = nat 3 / nat 5
+abbrev pub MIN_LOAD : R
+MIN_LOAD = nat 1 / nat 1
+abbrev pub BALANCE_GAIN : R
+BALANCE_GAIN = nat 3 / nat 20
+abbrev pub TRIM_MAX : R
+TRIM_MAX = nat 3 / nat 200
+abbrev pub SHARE_DEAD : R
+SHARE_DEAD = nat 1 / nat 100
+abbrev pub LEAK_OUT : R
+LEAK_OUT = nat 97 / nat 100
+abbrev pub LEAK_DEAD : R
+LEAK_DEAD = nat 199 / nat 200
+abbrev pub INTEGRATE_STEP : R
+INTEGRATE_STEP = nat 1 / nat 50
+abbrev pub X_BAND : R
+X_BAND = nat 2 / nat 25
+abbrev pub X_DEAD : R
+X_DEAD = nat 3 / nat 200
+abbrev pub IX_LIMIT : R
+IX_LIMIT = nat 3 / nat 10
+abbrev pub Y_BAND : R
+Y_BAND = nat 3 / nat 50
+abbrev pub Y_DEAD : R
+Y_DEAD = nat 3 / nat 500
+abbrev pub IY_LIMIT : R
+IY_LIMIT = nat 2 / nat 25
+abbrev pub W_BAND : R
+W_BAND = nat 7 / nat 20
+abbrev pub W_DEAD : R
+W_DEAD = nat 1 / nat 50
+abbrev pub IW_LIMIT : R
+IW_LIMIT = nat 1 / nat 5
+abbrev pub KP_X : R
+KP_X = nat 3 / nat 2
+abbrev pub KI_X : R
+KI_X = nat 6 / nat 5
+abbrev pub KP_Y : R
+KP_Y = nat 3 / nat 2
+abbrev pub KI_Y : R
+KI_Y = nat 1 / nat 1
+abbrev pub KP_W : R
+KP_W = nat 3 / nat 2
+abbrev pub KI_W : R
+KI_W = nat 3 / nat 1
+abbrev pub V_BACK : R
+V_BACK = nat 3 / nat 10
+abbrev pub VMAX : R
+VMAX = nat 3 / nat 10
+abbrev pub SIDE_MAX : R
+SIDE_MAX = nat 1 / nat 5
+abbrev pub TURN_MAX : R
+TURN_MAX = nat 3 / nat 5
+abbrev pub VMAX_CARRY : R
+VMAX_CARRY = nat 9 / nat 20
+abbrev pub LEVEL : R
+LEVEL = nat 3772926801081835 / nat 144115188075855872
+abbrev pub LEVEL_DEG : R
+LEVEL_DEG = nat 3 / nat 2
+abbrev pub ROLL : R
+ROLL = nat 5030569068109113 / nat 144115188075855872
+abbrev pub ROLL_DEG : R
+ROLL_DEG = nat 2 / nat 1

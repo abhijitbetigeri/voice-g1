@@ -1,0 +1,376 @@
+-- LoadSharing.lean: how the bar's weight is shared between the two robots (statics of a rigid bar).
+-- `fAo fAi fBi fBo` are the upward forces of robot A's outer and inner hand and of robot B's inner and outer hand.
+from Prim.Native.Nat use suc, zero, ℕ
+from solver.Algebra use Field
+from solver.Linarith use found, linarith, over, square, ◌&◌, ◌✕◌
+from solver.Ordered use Ordered
+from solver.Ring use atoms
+from std.Path use ap, ◌≡◌
+mod LoadSharing {ℓ} {R : Type ℓ} (F : Field R) (O : Ordered {ℓ, 0} F.ring)
+    (decide_lt : (x y : R) → Dec (O.◌<◌ x y)) where
+from geometry.Basic F O decide_lt use L, abs, abs_clip_le, abs_le, abs_le_div, clip, of_abs_le, pick
+from geometry.Constants F use 
+    BALANCED, BALANCE_GAIN, BEAM_MASS, GRAVITY, GRIP_K_Z, OFF_LINE, SEAT_SIDE, SHARE_DEAD, SPACING, TRIM_MAX
+from geometry.Derived F O decide_lt use WEIGHT
+
+infixl 65 ◌+◌ ◌-◌
+infixl 70 ◌*◌ ◌/◌
+infixr 75 ◌^◌
+infix 50 ◌≤◌ ◌<◌
+open F use ◌/◌, ring.{neg, ◌-◌, semiring.{𝟘, 𝟙, ◌+◌, ◌*◌, ◌^◌, nat}}
+open O use ◌≤◌, ◌<◌
+
+-- ---- the hands carry the whole weight
+-- Newton's second law for the bar: F = m g + m acc
+pub hand_force_total : (m g acc T : R) → m * acc ≡ T - m * g → T ≡ m * g + m * acc
+hand_force_total m g acc T newton = linarith (over L & newton) (reify atoms) found tt
+
+-- With the bar not accelerating, the four hand forces sum to its weight.
+pub hands_sum_to_weight : (m g acc fAo fAi fBi fBo : R)
+    → m * acc ≡ fAo + fAi + fBi + fBo - m * g
+    → acc ≡ 𝟘
+    → fAo + fAi + fBi + fBo ≡ m * g
+hands_sum_to_weight m g acc fAo fAi fBi fBo newton still =
+    linarith (over L & newton & ap (m *◌) still) (reify atoms) found tt
+
+-- If the acceleration is at most `accMax` in size, the total is within `m * accMax` of the weight.
+pub hands_sum_near_weight : (m g acc accMax T : R)
+    → 𝟘 ≤ m
+    → m * acc ≡ T - m * g
+    → abs acc ≤ accMax
+    → abs (T - m * g) ≤ m * accMax
+hands_sum_near_weight m g acc accMax T hm newton hacc =
+    let (l, u) = of_abs_le acc accMax hacc in
+    abs_le _ _ (linarith (over L & newton & hm ✕ l) (reify atoms) found tt)
+      (linarith (over L & newton & hm ✕ u) (reify atoms) found tt)
+
+pub hands_sum_to_58_86_N : (acc fAo fAi fBi fBo : R)
+    → BEAM_MASS * acc ≡ fAo + fAi + fBi + fBo - BEAM_MASS * GRAVITY
+    → acc ≡ 𝟘
+    → fAo + fAi + fBi + fBo ≡ nat 5886 / nat 100
+hands_sum_to_58_86_N acc fAo fAi fBi fBo newton still =
+    linarith (over L & newton & still) (reify atoms) found tt
+
+-- ---- the lever rule: the split is set by where the bar is held
+pub lever_rule : (W mA mB hA hB fAo fAi fBi fBo : R)
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (mA - hA) + fAi * (mA + hA) + fBi * (mB - hB) + fBo * (mB + hB) ≡ 𝟘
+    → (mB - mA) * (fAo + fAi) ≡ mB * W + hA * (fAi - fAo) + hB * (fBo - fBi)
+lever_rule W mA mB hA hB fAo fAi fBi fBo force moment =
+    linarith (over L & moment & ap (mB *◌) force) (reify atoms) found tt
+
+-- Hand midpoints the same distance either side of the centre, own hands pushing equally: each robot carries half.
+pub equal_split : (W s hA hB fAo fAi fBi fBo : R)
+    → ¬ (s ≡ 𝟘)
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - hA) + fAi * (neg s + hA) + fBi * (s - hB) + fBo * (s + hB) ≡ 𝟘
+    → fAo ≡ fAi
+    → fBo ≡ fBi
+    → (fAo + fAi ≡ W / nat 2) × (fBi + fBo ≡ W / nat 2)
+equal_split W s hA hB fAo fAi fBi fBo hs force moment ownA ownB =
+    let key : s * (nat 2 * (fAo + fAi) - W) ≡ 𝟘 =
+      linarith (over L & moment & ap (s *◌) force & ap (hA *◌) ownA & ap (hB *◌) ownB)
+        (reify atoms) found tt in
+    let half : nat 2 * (fAo + fAi) - W ≡ 𝟘 =
+      linarith
+        (over L & ap (F.ring.semiring.recip s *◌) key
+          & ap ((nat 2 * (fAo + fAi) - W) *◌) (F.mul-recip s hs))
+        (reify atoms) found tt in
+    (linarith (over L & half) (reify atoms) found tt,
+      linarith (over L & half & force) (reify atoms) found tt)
+
+pub equal_split_29_43_N : (hA hB fAo fAi fBi fBo : R)
+    → fAo + fAi + fBi + fBo ≡ WEIGHT
+    → fAo * (neg SPACING - hA) + fAi * (neg SPACING + hA) + fBi * (SPACING - hB)
+          + fBo * (SPACING + hB)
+        ≡ 𝟘
+    → fAo ≡ fAi
+    → fBo ≡ fBi
+    → (fAo + fAi ≡ nat 2943 / nat 100) × (fBi + fBo ≡ nat 2943 / nat 100)
+equal_split_29_43_N hA hB fAo fAi fBi fBo force moment ownA ownB =
+    let apart : ¬ (SPACING ≡ 𝟘) = λ e. linarith (over L & e) (reify atoms) found tt in
+    let (p, q) = equal_split WEIGHT SPACING hA hB fAo fAi fBi fBo apart force moment ownA ownB in
+    (linarith (over L & p) (reify atoms) found tt, linarith (over L & q) (reify atoms) found tt)
+
+-- Each hand midpoint within δ of its slot: robot A's load is within `W δ / (2 (s - δ))` of half the weight.
+pub geometry_split_bound : (W s δ a b hA hB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ W
+    → δ < s
+    → abs a ≤ δ
+    → abs b ≤ δ
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg (s + a) - hA) + fAi * (neg (s + a) + hA) + fBi * (s + b - hB) + fBo * (s + b + hB)
+        ≡ 𝟘
+    → fAo ≡ fAi
+    → fBo ≡ fBi
+    → abs (fAo + fAi - W / nat 2) ≤ W * δ / (nat 2 * (s - δ))
+geometry_split_bound W s δ a b hA hB fAo fAi fBi fBo hW hδ ha hb force moment ownA ownB =
+    let (a1, a2) = of_abs_le a δ ha in
+    let (b1, b2) = of_abs_le b δ hb in
+    let key : (nat 2 * s + a + b) * (fAo + fAi - W / nat 2) ≡ W * (b - a) / nat 2 =
+      linarith (over L & moment & ap ((s + b) *◌) force & ap (hA *◌) ownA & ap (hB *◌) ownB)
+        (reify atoms) found tt in
+    let room : 𝟘 ≤ a + b + nat 2 * δ = linarith (over L & a1 & b1) (reify atoms) found tt in
+    let up : 𝟘 ≤ nat 2 * δ - (b - a) = linarith (over L & a1 & b2) (reify atoms) found tt in
+    let down : 𝟘 ≤ nat 2 * δ - (a - b) = linarith (over L & a2 & b1) (reify atoms) found tt in
+    abs_le_div _ _ _ (linarith (over L & hδ) (reify atoms) found tt)
+      (λ h. linarith (over L & key & h ✕ room & hW ✕ up) (reify atoms) found tt)
+      (λ h. linarith (over L & key & h ✕ room & hW ✕ down) (reify atoms) found tt)
+
+pub geometry_split_12_mm : (a b hA hB fAo fAi fBi fBo : R)
+    → abs a ≤ SEAT_SIDE
+    → abs b ≤ SEAT_SIDE
+    → fAo + fAi + fBi + fBo ≡ WEIGHT
+    → fAo * (neg (SPACING + a) - hA) + fAi * (neg (SPACING + a) + hA) + fBi * (SPACING + b - hB)
+          + fBo * (SPACING + b + hB)
+        ≡ 𝟘
+    → fAo ≡ fAi
+    → fBo ≡ fBi
+    → abs (fAo + fAi - WEIGHT / nat 2) ≤ nat 73 / nat 100
+geometry_split_12_mm a b hA hB fAo fAi fBi fBo ha hb force moment ownA ownB =
+    linarith
+      (over L
+        & geometry_split_bound WEIGHT SPACING SEAT_SIDE a b hA hB fAo fAi fBi fBo
+            (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) ha
+            hb force moment ownA ownB)
+      (reify atoms) found tt
+
+pub geometry_split_50_mm : (a b hA hB fAo fAi fBi fBo : R)
+    → abs a ≤ OFF_LINE
+    → abs b ≤ OFF_LINE
+    → fAo + fAi + fBi + fBo ≡ WEIGHT
+    → fAo * (neg (SPACING + a) - hA) + fAi * (neg (SPACING + a) + hA) + fBi * (SPACING + b - hB)
+          + fBo * (SPACING + b + hB)
+        ≡ 𝟘
+    → fAo ≡ fAi
+    → fBo ≡ fBi
+    → abs (fAo + fAi - WEIGHT / nat 2) ≤ nat 327 / nat 100
+geometry_split_50_mm a b hA hB fAo fAi fBi fBo ha hb force moment ownA ownB =
+    linarith
+      (over L
+        & geometry_split_bound WEIGHT SPACING OFF_LINE a b hA hB fAo fAi fBi fBo
+            (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) ha
+            hb force moment ownA ownB)
+      (reify atoms) found tt
+
+-- A robot shifting load between its own two hands, by at most Δ.
+pub own_hand_shift_bound : (W s h Δ fAo fAi fBi fBo : R)
+    → 𝟘 < s
+    → 𝟘 ≤ h
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → abs (fAi - fAo) ≤ Δ
+    → abs (fBo - fBi) ≤ Δ
+    → abs (fAo + fAi - W / nat 2) ≤ h * Δ / s
+own_hand_shift_bound W s h Δ fAo fAi fBi fBo hs hh force moment dA dB =
+    let (a1, a2) = of_abs_le _ Δ dA in
+    let (b1, b2) = of_abs_le _ Δ dB in
+    let key : nat 2 * s * (fAo + fAi - W / nat 2) ≡ h * (fAi - fAo + (fBo - fBi)) =
+      linarith (over L & moment & ap (s *◌) force) (reify atoms) found tt in
+    abs_le_div _ _ _ hs (λ x. linarith (over L & key & hh ✕ a2 & hh ✕ b2) (reify atoms) found tt)
+      (λ x. linarith (over L & key & hh ✕ a1 & hh ✕ b1) (reify atoms) found tt)
+
+-- ---- the balance controller's trim, through the grip springs
+-- Hands at heights `eAo eAi eBi eBo`; the bar's centre at `z`, rising σ per metre; springs of stiffness `K`.
+pub spring_share : (K W s h z σ eAo eAi eBi eBo fAo fAi fBi fBo : R)
+    → fAo ≡ K * (eAo - z + σ * (s + h))
+    → fAi ≡ K * (eAi - z + σ * (s - h))
+    → fBi ≡ K * (eBi - z - σ * (s - h))
+    → fBo ≡ K * (eBo - z - σ * (s + h))
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → nat 2 * (s ^ 2 + h ^ 2) * (fAo + fAi - W / nat 2)
+        ≡ K * h * (h * (eAo + eAi - eBi - eBo) + s * (eAi - eAo + (eBo - eBi)))
+spring_share K W s h z σ eAo eAi eBi eBo fAo fAi fBi fBo hAo hAi hBi hBo force moment =
+    linarith
+      (over L & ap ((s ^ 2 + h ^ 2) *◌) force & ap (s *◌) moment & ap ((h ^ 2 - s * h) *◌) hAo
+        & ap ((h ^ 2 + s * h) *◌) hAi
+        & ap ((h ^ 2 + s * h) *◌) hBi
+        & ap ((h ^ 2 - s * h) *◌) hBo)
+      (reify atoms) found tt
+
+-- What `_balance` does: only the difference of the two robots' shifts moves the split.
+pub trim_shift : (K W s h z σ e0 uA uB fAo fAi fBi fBo : R)
+    → fAo ≡ K * (e0 + uA - z + σ * (s + h))
+    → fAi ≡ K * (e0 - uA - z + σ * (s - h))
+    → fBi ≡ K * (e0 - uB - z - σ * (s - h))
+    → fBo ≡ K * (e0 + uB - z - σ * (s + h))
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → (s ^ 2 + h ^ 2) * (fAo + fAi - W / nat 2) ≡ K * s * h * (uB - uA)
+trim_shift K W s h z σ e0 uA uB fAo fAi fBi fBo hAo hAi hBi hBo force moment =
+    linarith
+      (over L
+        & spring_share K W s h z σ (e0 + uA) (e0 - uA) (e0 - uB) (e0 + uB) fAo fAi fBi fBo hAo hAi
+            hBi hBo force moment)
+      (reify atoms) found tt
+
+-- The controller pushes the right way: the robot that raises its shift above the other's carries less than half.
+pub trim_sign : (K W s h z σ e0 uA uB fAo fAi fBi fBo : R)
+    → 𝟘 < K
+    → 𝟘 < s
+    → 𝟘 < h
+    → uB < uA
+    → fAo ≡ K * (e0 + uA - z + σ * (s + h))
+    → fAi ≡ K * (e0 - uA - z + σ * (s - h))
+    → fBi ≡ K * (e0 - uB - z - σ * (s - h))
+    → fBo ≡ K * (e0 + uB - z - σ * (s + h))
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → fAo + fAi < W / nat 2
+trim_sign K W s h z σ e0 uA uB fAo fAi fBi fBo hK hs hh lt hAo hAi hBi hBo force moment =
+    let eq = trim_shift K W s h z σ e0 uA uB fAo fAi fBi fBo hAo hAi hBi hBo force moment in
+    let ks : 𝟘 < K * s = linarith (over L & hK ✕ hs) (reify atoms) found tt in
+    let ksh : 𝟘 < K * s * h = linarith (over L & ks ✕ hh) (reify atoms) found tt in
+    let push : 𝟘 < K * s * h * (uA - uB) = linarith (over L & ksh ✕ lt) (reify atoms) found tt in
+    let P : 𝟘 ≤ s ^ 2 + h ^ 2 = linarith (over L & square L s & square L h) (reify atoms) found tt in
+    let no : ¬ (W / nat 2 ≤ fAo + fAi) =
+      λ c. linarith (over L & eq & push & P ✕ c) (reify atoms) found tt in
+    linarith (over L & no) (reify atoms) found tt
+
+-- How far the trim can move the split: at most `K T`, whatever the hand spacing.
+pub trim_shift_bound : (K T W s h z σ e0 uA uB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ K
+    → 𝟘 < s
+    → 𝟘 ≤ h
+    → abs uA ≤ T
+    → abs uB ≤ T
+    → fAo ≡ K * (e0 + uA - z + σ * (s + h))
+    → fAi ≡ K * (e0 - uA - z + σ * (s - h))
+    → fBi ≡ K * (e0 - uB - z - σ * (s - h))
+    → fBo ≡ K * (e0 + uB - z - σ * (s + h))
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → abs (fAo + fAi - W / nat 2) ≤ K * T
+trim_shift_bound K T W s h z σ e0 uA uB fAo fAi fBi fBo hK hs hh hA hB hAo hAi hBi hBo force moment =
+    let eq = trim_shift K W s h z σ e0 uA uB fAo fAi fBi fBo hAo hAi hBi hBo force moment in
+    let (a1, a2) = of_abs_le uA T hA in
+    let (b1, b2) = of_abs_le uB T hB in
+    let hT : 𝟘 ≤ T = linarith (over L & a1 & a2) (reify atoms) found tt in
+    let KT : 𝟘 ≤ K * T = linarith (over L & hK ✕ hT) (reify atoms) found tt in
+    let sh : 𝟘 ≤ s * h = linarith (over L & hs ✕ hh) (reify atoms) found tt in
+    let Ksh : 𝟘 ≤ K * (s * h) = linarith (over L & hK ✕ sh) (reify atoms) found tt in
+    let P : 𝟘 < s ^ 2 + h ^ 2 = linarith (over L & hs ✕ hs & square L h) (reify atoms) found tt in
+    let f1 = KT ✕ square L (s - h) in
+    let room1 : 𝟘 ≤ nat 2 * T - (uB - uA) = linarith (over L & a1 & b2) (reify atoms) found tt in
+    let room2 : 𝟘 ≤ nat 2 * T + (uB - uA) = linarith (over L & a2 & b1) (reify atoms) found tt in
+    let up : ¬ (K * T < fAo + fAi - W / nat 2) =
+      λ c. linarith (over L & eq & f1 & Ksh ✕ room1 & P ✕ c) (reify atoms) found tt in
+    let lo : ¬ (fAo + fAi - W / nat 2 < neg (K * T)) =
+      λ c. linarith (over L & eq & f1 & Ksh ✕ room2 & P ✕ c) (reify atoms) found tt in
+    abs_le _ _ (linarith (over L & lo) (reify atoms) found tt)
+      (linarith (over L & up) (reify atoms) found tt)
+
+pub trim_shift_37_5_N : (h z σ e0 uA uB fAo fAi fBi fBo : R)
+    → 𝟘 ≤ h
+    → abs uA ≤ TRIM_MAX
+    → abs uB ≤ TRIM_MAX
+    → fAo ≡ GRIP_K_Z * (e0 + uA - z + σ * (SPACING + h))
+    → fAi ≡ GRIP_K_Z * (e0 - uA - z + σ * (SPACING - h))
+    → fBi ≡ GRIP_K_Z * (e0 - uB - z - σ * (SPACING - h))
+    → fBo ≡ GRIP_K_Z * (e0 + uB - z - σ * (SPACING + h))
+    → fAo + fAi + fBi + fBo ≡ WEIGHT
+    → fAo * (neg SPACING - h) + fAi * (neg SPACING + h) + fBi * (SPACING - h) + fBo * (SPACING + h)
+        ≡ 𝟘
+    → abs (fAo + fAi - WEIGHT / nat 2) ≤ nat 375 / nat 10
+trim_shift_37_5_N h z σ e0 uA uB fAo fAi fBi fBo hh hA hB hAo hAi hBi hBo force moment =
+    linarith
+      (over L
+        & trim_shift_bound GRIP_K_Z TRIM_MAX WEIGHT SPACING h z σ e0 uA uB fAo fAi fBi fBo
+            (linarith (over L) (reify atoms) found tt) (linarith (over L) (reify atoms) found tt) hh
+            hA hB hAo hAi hBi hBo force moment)
+      (reify atoms) found tt
+
+-- That 37.5 N is more than a robot's whole half-share.
+pub trim_bound_exceeds_half_weight : WEIGHT / nat 2 < GRIP_K_Z * TRIM_MAX
+trim_bound_exceeds_half_weight = linarith (over L) (reify atoms) found tt
+
+-- The clamp does not enforce the gate's band: shifts at opposite ends of it put more than 58 % on robot A.
+pub opposite_trims_exceed_gate_band : (h z σ e0 fAo fAi fBi fBo : R)
+    → nat 4 / nat 100 ≤ h
+    → h ≤ SPACING
+    → fAo ≡ GRIP_K_Z * (e0 + neg TRIM_MAX - z + σ * (SPACING + h))
+    → fAi ≡ GRIP_K_Z * (e0 - neg TRIM_MAX - z + σ * (SPACING - h))
+    → fBi ≡ GRIP_K_Z * (e0 - TRIM_MAX - z - σ * (SPACING - h))
+    → fBo ≡ GRIP_K_Z * (e0 + TRIM_MAX - z - σ * (SPACING + h))
+    → fAo + fAi + fBi + fBo ≡ WEIGHT
+    → fAo * (neg SPACING - h) + fAi * (neg SPACING + h) + fBi * (SPACING - h) + fBo * (SPACING + h)
+        ≡ 𝟘
+    → BALANCED * WEIGHT < fAo + fAi - WEIGHT / nat 2
+opposite_trims_exceed_gate_band h z σ e0 fAo fAi fBi fBo h0 h1 hAo hAi hBi hBo force moment =
+    let eq =
+      trim_shift GRIP_K_Z WEIGHT SPACING h z σ e0 (neg TRIM_MAX) TRIM_MAX fAo fAi fBi fBo hAo hAi
+        hBi hBo force moment in
+    let nonneg : 𝟘 ≤ h = linarith (over L & h0) (reify atoms) found tt in
+    let P : 𝟘 ≤ SPACING ^ 2 + h ^ 2 = linarith (over L & square L h) (reify atoms) found tt in
+    let no : ¬ (fAo + fAi - WEIGHT / nat 2 ≤ BALANCED * WEIGHT) =
+      λ c. linarith (over L & eq & h0 & P ✕ c & nonneg ✕ h1) (reify atoms) found tt in
+    linarith (over L & no) (reify atoms) found tt
+
+-- One hand, with the bar still at height `p` under it: a trim of at most `T` changes its force by at most `K T`.
+pub hand_force_change_le : (K T e d p : R)
+    → 𝟘 ≤ K
+    → abs d ≤ T
+    → abs (K * (e + d - p) - K * (e - p)) ≤ K * T
+hand_force_change_le K T e d p hK hd =
+    let (l, u) = of_abs_le d T hd in
+    abs_le _ _ (linarith (over L & hK ✕ l) (reify atoms) found tt)
+      (linarith (over L & hK ✕ u) (reify atoms) found tt)
+
+pub hand_force_change_37_5_N : (e d p : R)
+    → abs d ≤ TRIM_MAX
+    → abs (GRIP_K_Z * (e + d - p) - GRIP_K_Z * (e - p)) ≤ nat 375 / nat 10
+hand_force_change_37_5_N e d p hd =
+    linarith
+      (over L
+        & hand_force_change_le GRIP_K_Z TRIM_MAX e d p (linarith (over L) (reify atoms) found tt) hd)
+      (reify atoms) found tt
+
+-- Robot A holding both its hands `c` higher than robot B's.
+pub lifting_both_hands_shifts_load : (K W s h z σ e0 c fAo fAi fBi fBo : R)
+    → fAo ≡ K * (e0 + c - z + σ * (s + h))
+    → fAi ≡ K * (e0 + c - z + σ * (s - h))
+    → fBi ≡ K * (e0 - z - σ * (s - h))
+    → fBo ≡ K * (e0 - z - σ * (s + h))
+    → fAo + fAi + fBi + fBo ≡ W
+    → fAo * (neg s - h) + fAi * (neg s + h) + fBi * (s - h) + fBo * (s + h) ≡ 𝟘
+    → (s ^ 2 + h ^ 2) * (fAo + fAi - W / nat 2) ≡ K * h ^ 2 * c
+lifting_both_hands_shifts_load K W s h z σ e0 c fAo fAi fBi fBo hAo hAi hBi hBo force moment =
+    linarith
+      (over L
+        & spring_share K W s h z σ (e0 + c) (e0 + c) e0 e0 fAo fAi fBi fBo hAo hAi hBi hBo force
+            moment)
+      (reify atoms) found tt
+
+-- ---- the trim itself stays inside its clamp
+-- one tick: `if abs(err) > SHARE_DEAD: shift = clip(shift + gain * err * dt, -trimMax, trimMax)`
+unfoldable pub shiftStep : (gain dt trimMax shift err : R) → R
+shiftStep gain dt trimMax shift err =
+    pick (decide_lt SHARE_DEAD (abs err)) (clip (shift + gain * err * dt) (neg trimMax) trimMax) shift
+
+-- with the code's gain and clamp
+unfoldable pub codeShiftStep : (shift err dt : R) → R
+codeShiftStep shift err dt = shiftStep BALANCE_GAIN dt TRIM_MAX shift err
+
+-- after `n` ticks, from 0, for a sequence of smoothed share errors
+pub shiftSeq : (gain dt trimMax : R) → (ℕ → R) → ℕ → R
+shiftSeq gain dt trimMax err zero = 𝟘
+shiftSeq gain dt trimMax err (suc n) =
+    shiftStep gain dt trimMax (shiftSeq gain dt trimMax err n) (err n)
+
+-- For every sequence of errors and at every tick, the shift is within the clamp.
+pub shift_bounded : (gain dt trimMax : R)
+    → 𝟘 ≤ trimMax
+    → (err : ℕ → R) (n : ℕ) → abs (shiftSeq gain dt trimMax err n) ≤ trimMax
+unfolding shiftSeq shiftStep pick
+shift_bounded gain dt trimMax hT err zero =
+    abs_le _ _ (linarith (over L & hT) (reify atoms) found tt) hT
+shift_bounded gain dt trimMax hT err (suc n) =
+    go _ (shift_bounded gain dt trimMax hT err n) (decide_lt SHARE_DEAD (abs (err n)))
+  where
+    go : (before : R)
+        → abs before ≤ trimMax
+        → (d : Dec (SHARE_DEAD < abs (err n)))
+        → abs (pick d (clip (before + gain * err n * dt) (neg trimMax) trimMax) before) ≤ trimMax
+    go before h (yes _) = abs_clip_le _ trimMax hT
+    go before h (no _) = h

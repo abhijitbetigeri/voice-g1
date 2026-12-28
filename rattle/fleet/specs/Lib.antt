@@ -1,0 +1,267 @@
+-- The two robots' modes as one machine: the definitions of gate/fleet.bend, one for one.
+from RattleGenerated.Prelude use Bool, List, [], false, true, ◌&&◌, ◌||◌, ◌∷◌, ◌++◌
+use Rattle.gate.types as g
+use Rattle.gate.specs as gate
+from Rattle.gate.types use Mode, Verdict, Allowed, Refused, Idle, Walking, Coming, Falling, Down, GettingUp, Carrying
+from Rattle.fleet.types use
+    Robot, Alpha, Bravo, Doing, Still, Afoot, Called, Tumbling, Floored, Rising, Hauling, Both, Two,
+    Order, SayWalk, SayStop, SayFall, SayGetUp, SayCall,
+    Physics, Landed, Steadied, Stood, WalkEnded, Arrived, GaveUp, Toppled, FollowCheck,
+    Happening, Said, CarryAsked, Felt, CarryOver
+
+-- ---- one robot
+
+abbrev pub mode : Doing → Mode
+mode Still = Idle
+mode (Afoot _) = Walking
+mode (Called _) = Coming
+mode Tumbling = Falling
+mode Floored = Down
+mode (Rising _) = GettingUp
+mode Hauling = Carrying
+
+abbrev pub enter : Mode → Bool → Doing
+enter Idle _ = Still
+enter Walking _ = Afoot false
+enter Coming note = Called note
+enter Falling _ = Tumbling
+enter Down _ = Floored
+enter GettingUp note = Rising note
+enter Carrying _ = Hauling
+
+abbrev pub two : Doing → Doing → Two
+two me other = record { me = me; other = other }
+
+abbrev pub both : Doing → Doing → Both
+both alpha bravo = record { alpha = alpha; bravo = bravo }
+
+-- ---- leaving a formation
+
+abbrev pub stop_following : Doing → Doing
+stop_following (Afoot _) = Afoot false
+stop_following d = d
+
+abbrev pub unlink_if : Bool → Doing → Doing
+unlink_if true other = stop_following other
+unlink_if false other = other
+
+abbrev pub unlink : Doing → Doing → Doing
+unlink (Afoot following) other = unlink_if following other
+unlink _ other = other
+
+-- ---- spoken commands. `me` is the robot spoken to.
+
+abbrev pub action : Order → g.Action
+action SayWalk = g.Walk
+action SayStop = g.Stop
+action SayFall = g.Fall
+action (SayGetUp _) = g.GetUp
+action (SayCall _) = g.Call
+
+abbrev pub moved : Verdict → Bool → Doing → Doing → Two
+moved (Allowed n) note me other = two (enter n note) (unlink me other)
+moved (Refused _) _ me other = two me other
+
+abbrev pub answered : Verdict → Bool → Doing → Doing → Two
+answered (Allowed n) together me other = two (unlink other me) (enter n together)
+answered (Refused _) _ me other = two me other
+
+abbrev pub called : Verdict → Verdict → Bool → Doing → Doing → Two
+called (Allowed _) theirs together me other = answered theirs together me other
+called (Refused _) _ _ me other = two me other
+
+abbrev pub said : Doing → Doing → Order → Two
+said me other SayWalk = moved (gate.decide (mode me) g.Walk) false me other
+said me other SayStop = moved (gate.decide (mode me) g.Stop) false me other
+said me other SayFall = moved (gate.decide (mode me) g.Fall) false me other
+said me other (SayGetUp then_walk) = moved (gate.decide (mode me) g.GetUp) then_walk me other
+said me other (SayCall together) = called (gate.decide (mode me) g.Call) (gate.decide (mode other) g.Come) together me other
+
+-- ---- physics. `me` is the robot it happened to.
+
+abbrev pub landed : Doing → Doing
+landed Tumbling = Floored
+landed me = me
+
+abbrev pub steadied : Doing → Doing
+steadied Tumbling = Still
+steadied me = me
+
+-- "Get up, then walk": that walk is a command to a robot standing idle, and the gate decides it like any other.
+abbrev pub after_get_up : Bool → Doing
+after_get_up true = enter (gate.next Idle g.Walk) false
+after_get_up false = Still
+
+abbrev pub stood : Doing → Doing
+stood (Rising then_walk) = after_get_up then_walk
+stood me = me
+
+abbrev pub walk_ended : Doing → Doing → Two
+walk_ended (Afoot following) other = two Still (unlink_if following other)
+walk_ended me other = two me other
+
+abbrev pub fall_in : Doing → Two
+fall_in Still = two (Afoot true) (Afoot false)
+fall_in (Afoot following) = two (Afoot true) (Afoot following)
+fall_in leader = two Still leader
+
+abbrev pub joined : Bool → Doing → Two
+joined true leader = fall_in leader
+joined false leader = two Still leader
+
+abbrev pub arrived : Doing → Doing → Two
+arrived (Called together) other = joined together other
+arrived me other = two me other
+
+abbrev pub gave_up : Doing → Doing
+gave_up (Called _) = Still
+gave_up me = me
+
+abbrev pub set_down : Doing → Doing
+set_down Hauling = Still
+set_down d = d
+
+abbrev pub toppled : Doing → Doing → Two
+toppled Still other = two Floored other
+toppled (Afoot following) other = two Floored (unlink_if following other)
+toppled (Called _) other = two Floored other
+toppled Hauling other = two Floored (set_down other)
+toppled me other = two me other
+
+abbrev pub is_walking : Mode → Bool
+is_walking Walking = true
+is_walking _ = false
+
+abbrev pub beside : Bool → Doing
+beside true = Afoot true
+beside false = Still
+
+abbrev pub keep_up : Bool → Bool → Doing
+keep_up true leader_walks = beside leader_walks
+keep_up false _ = Afoot false
+
+abbrev pub follow_check : Doing → Doing → Doing
+follow_check (Afoot following) other = keep_up following (is_walking (mode other))
+follow_check me _ = me
+
+abbrev pub felt : Doing → Doing → Physics → Two
+felt me other Landed = two (landed me) other
+felt me other Steadied = two (steadied me) other
+felt me other Stood = two (stood me) other
+felt me other WalkEnded = walk_ended me other
+felt me other Arrived = arrived me other
+felt me other GaveUp = two (gave_up me) other
+felt me other Toppled = toppled me other
+felt me other FollowCheck = two (follow_check me other) other
+
+-- ---- the pair
+
+abbrev pub both_join : Verdict → Mode → Doing → Doing → Both
+both_join (Allowed nb) na _ _ = both (enter na false) (enter nb false)
+both_join (Refused _) _ a b = both a b
+
+abbrev pub join : Verdict → Verdict → Doing → Doing → Both
+join (Allowed na) vb a b = both_join vb na a b
+join (Refused _) _ a b = both a b
+
+abbrev pub carry_asked : Doing → Doing → Both
+carry_asked a b = join (gate.decide (mode a) g.Carry) (gate.decide (mode b) g.Carry) a b
+
+abbrev pub as_alpha : Two → Both
+as_alpha t = both t.me t.other
+
+abbrev pub as_bravo : Two → Both
+as_bravo t = both t.other t.me
+
+abbrev pub told : Robot → Doing → Doing → Order → Both
+told Alpha a b o = as_alpha (said a b o)
+told Bravo a b o = as_bravo (said b a o)
+
+abbrev pub sensed : Robot → Doing → Doing → Physics → Both
+sensed Alpha a b p = as_alpha (felt a b p)
+sensed Bravo a b p = as_bravo (felt b a p)
+
+abbrev pub happen : Happening → Doing → Doing → Both
+happen (Said who order) a b = told who a b order
+happen CarryAsked a b = carry_asked a b
+happen (Felt who what) a b = sensed who a b what
+happen CarryOver a b = both (set_down a) (set_down b)
+
+abbrev pub step : Both → Happening → Both
+step s h = happen h s.alpha s.bravo
+
+abbrev pub run : List Happening → Both → Both
+run [] s = s
+run (h ∷ rest) s = run rest (step s h)
+
+abbrev pub start : Both
+start = both Still Still
+
+-- ---- the words the laws are stated with
+
+-- What robot r is doing in state s, and its mode.
+abbrev pub at : Both → Robot → Doing
+at s Alpha = s.alpha
+at s Bravo = s.bravo
+
+abbrev pub mode_of : Both → Robot → Mode
+mode_of s r = mode (at s r)
+
+abbrev pub partner : Robot → Robot
+partner Alpha = Bravo
+partner Bravo = Alpha
+
+-- The state in which robot r is doing `me` and the other robot is doing `other`.
+abbrev pub pair : Robot → Doing → Doing → Both
+pair Alpha me other = both me other
+pair Bravo me other = both other me
+
+abbrev pub allows : Mode → g.Action → Bool
+allows m a = gate.allowed (gate.decide m a)
+
+abbrev pub gate_next : Mode → g.Action → Mode
+gate_next m a = gate.next m a
+
+abbrev pub on_its_feet : Mode → Bool
+on_its_feet m = gate.on_its_feet m
+
+abbrev pub is_idle : Mode → Bool
+is_idle Idle = true
+is_idle _ = false
+
+abbrev pub is_coming : Mode → Bool
+is_coming Coming = true
+is_coming _ = false
+
+abbrev pub is_falling : Mode → Bool
+is_falling Falling = true
+is_falling _ = false
+
+abbrev pub is_getting_up : Mode → Bool
+is_getting_up GettingUp = true
+is_getting_up _ = false
+
+abbrev pub is_carrying : Mode → Bool
+is_carrying Carrying = true
+is_carrying _ = false
+
+abbrev pub down_or_getting_up : Mode → Bool
+down_or_getting_up Down = true
+down_or_getting_up GettingUp = true
+down_or_getting_up _ = false
+
+abbrev pub is_call : Order → Bool
+is_call (SayCall _) = true
+is_call _ = false
+
+-- The two physics events that can change the OTHER robot's mode: an arrival and a topple.
+abbrev pub reaches_other : Physics → Bool
+reaches_other Arrived = true
+reaches_other Toppled = true
+reaches_other _ = false
+
+-- The nine happenings that bring both robots back to idle from any state.
+abbrev pub recovery : List Happening
+recovery =
+  [ CarryOver, Felt Alpha Landed, Said Alpha (SayGetUp false), Felt Alpha Stood, Said Alpha SayStop,
+    Felt Bravo Landed, Said Bravo (SayGetUp false), Felt Bravo Stood, Said Bravo SayStop ]

@@ -1,0 +1,226 @@
+//! The two robots' modes as one machine: a port of gate/fleet.bend.
+//!
+//! The command gate answers whether ONE robot may take a spoken command. This is everything else that changes a mode:
+//! what a command does to the pair, and what physics does. Whether a command is allowed is always `gate::decide`.
+//! Every clause that has a name other than `is` is a law of LAWS.bend under the same name.
+
+#![targets("x86_64-linux")]
+
+use gate::{Action, Mode, Verdict};
+
+ghost { use Rattle.gate.types as g };
+
+#[derive(Clone, Copy)]
+pub enum Robot { Alpha, Bravo }
+
+/// What one robot is doing: its mode, and the one thing the host remembers in that mode.
+#[derive(Clone, Copy)]
+pub enum Doing {
+    Still,        // idle
+    Afoot(bool),  // walking: is it holding formation beside the other robot?
+    Called(bool), // coming: walk on together once it arrives?
+    Tumbling,     // falling
+    Floored,      // down
+    Rising(bool), // getting up: walk once it is up?
+    Hauling,      // carrying
+}
+
+#[derive(Clone, Copy)]
+pub struct Both { pub alpha: Doing, pub bravo: Doing }
+
+/// The robot an event is about, and the other one.
+#[derive(Clone, Copy)]
+pub struct Two { pub me: Doing, pub other: Doing }
+
+/// A spoken command for one robot.
+#[derive(Clone, Copy)]
+pub enum Order {
+    SayWalk,
+    SayStop,
+    SayFall,
+    SayGetUp(bool), // "... and keep walking"?
+    SayCall(bool),  // call the other robot over: "... and walk together"?
+}
+
+/// What the host can report about one robot.
+#[derive(Clone, Copy)]
+pub enum Physics {
+    Landed,      // falling: it is on the ground
+    Steadied,    // falling: 3 s have passed and it is still on its feet
+    Stood,       // getting up: the get-up has finished
+    WalkEnded,   // walking: it reached the rack or the edge, or walked 40 s
+    Arrived,     // coming: it stands beside the robot that called it
+    GaveUp,      // coming: 40 s have passed and it is not there
+    Toppled,     // on its feet or carrying: it is on the ground without having been told to fall
+    FollowCheck, // walking: asked every tick of a follower: is the robot I follow still walking?
+}
+
+#[derive(Clone, Copy)]
+pub enum Happening {
+    Said(Robot, Order),   // a spoken command for one robot
+    CarryAsked,           // the request, to both at once, to carry the beam
+    Felt(Robot, Physics), // physics, for one robot
+    CarryOver,            // the carry has ended, finished or called off
+}
+
+#[total]
+pub fn mode(d: Doing) -> Mode
+    ensures is { result ≡ specs.mode d }
+{
+    match d {
+        Doing::Still => Mode::Idle,
+        Doing::Afoot(_following) => Mode::Walking,
+        Doing::Called(_together) => Mode::Coming,
+        Doing::Tumbling => Mode::Falling,
+        Doing::Floored => Mode::Down,
+        Doing::Rising(_then_walk) => Mode::GettingUp,
+        Doing::Hauling => Mode::Carrying,
+    }
+}
+
+/// A robot newly put into a mode. `note` is what came with the command. A robot told to walk follows nobody.
+#[total]
+fn enter(m: Mode, note: bool) -> Doing
+    ensures is { result ≡ specs.enter m note }
+{
+    match m {
+        Mode::Idle => Doing::Still,
+        Mode::Walking => Doing::Afoot(false),
+        Mode::Coming => Doing::Called(note),
+        Mode::Falling => Doing::Tumbling,
+        Mode::Down => Doing::Floored,
+        Mode::GettingUp => Doing::Rising(note),
+        Mode::Carrying => Doing::Hauling,
+    }
+}
+
+/// A robot taken out of its walk while it follows the other also ends the other's following of it.
+#[total]
+fn unlink(me: Doing, other: Doing) -> Doing
+    ensures is { result ≡ specs.unlink me other }
+{
+    match (me, other) {
+        (Doing::Afoot(true), Doing::Afoot(_following)) => Doing::Afoot(false),
+        _ => other,
+    }
+}
+
+/// A spoken command, and what it does to the robot spoken to and to the other one.
+#[total]
+fn said(me: Doing, other: Doing, order: Order) -> Two
+    ensures is { result ≡ specs.said me other order }
+{
+    let (action, note) = match order {
+        Order::SayWalk => (Action::Walk, false),
+        Order::SayStop => (Action::Stop, false),
+        Order::SayFall => (Action::Fall, false),
+        Order::SayGetUp(then_walk) => (Action::GetUp, then_walk),
+        // the caller may always use the radio; the other robot comes if the gate lets it
+        Order::SayCall(together) => {
+            return match (gate::decide(mode(me), Action::Call), gate::decide(mode(other), Action::Come)) {
+                (Verdict::Allowed(_here), Verdict::Allowed(next)) => Two { me: unlink(other, me), other: enter(next, together) },
+                _ => Two { me, other },
+            };
+        }
+    };
+    match gate::decide(mode(me), action) {
+        Verdict::Allowed(next) => Two { me: enter(next, note), other: unlink(me, other) },
+        Verdict::Refused(_reason) => Two { me, other },
+    }
+}
+
+/// A physics event, and what it does to the robot it happened to and to the other one.
+#[total]
+fn felt(me: Doing, other: Doing, what: Physics) -> Two
+    ensures is { result ≡ specs.felt me other what }
+{
+    match what {
+        Physics::Landed => match me { Doing::Tumbling => Two { me: Doing::Floored, other }, _ => Two { me, other } },
+        Physics::Steadied => match me { Doing::Tumbling => Two { me: Doing::Still, other }, _ => Two { me, other } },
+        Physics::Stood => match me {
+            // that walk is now a command to a robot standing idle, and the gate decides it like any other
+            Doing::Rising(true) => match gate::decide(Mode::Idle, Action::Walk) {
+                Verdict::Allowed(next) => Two { me: enter(next, false), other },
+                Verdict::Refused(_reason) => Two { me: Doing::Still, other },
+            },
+            Doing::Rising(false) => Two { me: Doing::Still, other },
+            _ => Two { me, other },
+        },
+        Physics::WalkEnded => match me { Doing::Afoot(_following) => Two { me: Doing::Still, other: unlink(me, other) }, _ => Two { me, other } },
+        // the arrival falls in beside a leader that stands idle or walks; otherwise it waits, idle
+        Physics::Arrived => match me {
+            Doing::Called(true) => match other {
+                Doing::Still => Two { me: Doing::Afoot(true), other: Doing::Afoot(false) },
+                Doing::Afoot(_following) => Two { me: Doing::Afoot(true), other },
+                _ => Two { me: Doing::Still, other },
+            },
+            Doing::Called(false) => Two { me: Doing::Still, other },
+            _ => Two { me, other },
+        },
+        Physics::GaveUp => match me { Doing::Called(_together) => Two { me: Doing::Still, other }, _ => Two { me, other } },
+        // nobody carries alone: a carrier that topples ends the carry for the other one too
+        Physics::Toppled => match me {
+            Doing::Still | Doing::Called(_) | Doing::Afoot(_) => Two { me: Doing::Floored, other: unlink(me, other) },
+            Doing::Hauling => Two { me: Doing::Floored, other: set_down(other) },
+            _ => Two { me, other },
+        },
+        // a follower stops when the robot it follows is no longer walking
+        Physics::FollowCheck => match (me, other) {
+            (Doing::Afoot(true), Doing::Afoot(_following)) => Two { me, other },
+            (Doing::Afoot(true), _) => Two { me: Doing::Still, other },
+            _ => Two { me, other },
+        },
+    }
+}
+
+/// The end of a carry for one robot: a carrier stands idle, anything else is left alone.
+#[total]
+fn set_down(d: Doing) -> Doing
+    ensures is { result ≡ specs.set_down d }
+{
+    match d { Doing::Hauling => Doing::Still, _ => d }
+}
+
+/// The whole mode machine: one thing happens.
+#[total]
+pub fn step(s: Both, h: Happening) -> Both
+    ensures is { result ≡ specs.step s h }
+    //@LAWS
+{
+    match h {
+        Happening::Said(Robot::Alpha, order) => { let t = said(s.alpha, s.bravo, order); Both { alpha: t.me, bravo: t.other } }
+        Happening::Said(Robot::Bravo, order) => { let t = said(s.bravo, s.alpha, order); Both { alpha: t.other, bravo: t.me } }
+        Happening::Felt(Robot::Alpha, what) => { let t = felt(s.alpha, s.bravo, what); Both { alpha: t.me, bravo: t.other } }
+        Happening::Felt(Robot::Bravo, what) => { let t = felt(s.bravo, s.alpha, what); Both { alpha: t.other, bravo: t.me } }
+        // the carry starts for both robots or for neither
+        Happening::CarryAsked => match (gate::decide(mode(s.alpha), Action::Carry), gate::decide(mode(s.bravo), Action::Carry)) {
+            (Verdict::Allowed(a), Verdict::Allowed(b)) => Both { alpha: enter(a, false), bravo: enter(b, false) },
+            _ => s,
+        },
+        Happening::CarryOver => Both { alpha: set_down(s.alpha), bravo: set_down(s.bravo) },
+    }
+}
+
+/// Where every run starts: both idle.
+#[total]
+pub fn start() -> Both
+    ensures is { result ≡ specs.start }
+{
+    Both { alpha: Doing::Still, bravo: Doing::Still }
+}
+
+/// A whole sequence of happenings.
+#[total]
+pub fn run(happenings: &[Happening], s: Both) -> Both
+    ensures is { result ≡ specs.run happenings.now s }
+    // rule 1: from the start, after anything whatever, Alpha is carrying if and only if Bravo is
+    ensures fleet_carrying_is_joint { s ≡ specs.start → specs.is_carrying (specs.mode_of result types.Alpha) ≡ specs.is_carrying (specs.mode_of result types.Bravo) }
+    // rule 7: from every state, these nine happenings bring both robots back to idle
+    ensures fleet_both_can_always_return_to_idle { happenings.now ≡ specs.recovery → result ≡ specs.start }
+{
+    let mut state = s;
+    for &h in happenings {
+        state = step(state, h);
+    }
+    state
+}
